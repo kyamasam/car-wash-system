@@ -4,6 +4,7 @@ import { axiosInstance } from "@/hooks/use-api";
 import type {
   Customer,
   CustomerAllParams,
+  CustomerCreditSummary,
   CustomerListParams,
   CustomerListResponse,
   CreateCustomerPayload,
@@ -31,6 +32,11 @@ interface CustomersStore {
   customersListLoading: boolean;
   customersListError: string | null;
   fetchCustomersList: (params?: CustomerListParams) => Promise<void>;
+
+  creditSummary: CustomerCreditSummary | null;
+  creditSummaryLoading: boolean;
+  creditSummaryError: string | null;
+  fetchCreditSummary: () => Promise<void>;
 
   currentCustomer: Customer | null;
   currentCustomerLoading: boolean;
@@ -72,6 +78,21 @@ export const useCustomersStore = create<CustomersStore>((set) => ({
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to load customers";
       set({ customersListError: message, customersListLoading: false });
+    }
+  },
+
+  creditSummary: null,
+  creditSummaryLoading: false,
+  creditSummaryError: null,
+
+  fetchCreditSummary: async () => {
+    set({ creditSummaryLoading: true, creditSummaryError: null });
+    try {
+      const { data } = await axiosInstance.get<CustomerCreditSummary>("/customers/credit-summary/");
+      set({ creditSummary: data, creditSummaryLoading: false });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to load credit summary";
+      set({ creditSummaryError: message, creditSummaryLoading: false });
     }
   },
 

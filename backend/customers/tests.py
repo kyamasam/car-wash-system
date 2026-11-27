@@ -3,6 +3,7 @@ from rest_framework.test import APITestCase
 
 from commons.models import Branch, Business
 from customers.models import Customer, Vehicle
+from jobs.models import Job
 from jobs.services.job_creation import resolve_customer, resolve_vehicle
 from users.constants import UserRole
 from users.models import User
@@ -157,6 +158,47 @@ class CustomerCreditSettingsTests(APITestCase):
         self.client.force_authenticate(self.users[UserRole.OWNER])
         phones = [c["phone"] for c in self.client.get(f"{CUSTOMERS_URL}all/?allow_credit=true").json()]
         self.assertEqual(phones, ["0722"])
+
+
+class CustomerCreditListTests(APITestCase):
+    def setUp(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.business = Business.objects.create(name="C")
+        self.branch = Branch.objects.create(business=self.business, name="C1", code="C1")
+        self.user = User.objects.create_user(
+            "c@c.com", "pw", business=self.business, branch=self.branch, phone_number="700000010"
+        )
+
+        def customer(phone):
+            return Customer.objects.create(
+                business=self.business, branch=self.branch, phone=phone, allow_credit=True, credit_limit=5000
+            )
+
+        self.small, self.large, self.none = customer("0701"), customer("0702"), customer("0703")
+        Job.objects.create(branch=self.branch, customer=self.small, is_credit_sale=True, total_amount=500)
+        Job.objects.create(
+            branch=self.branch, customer=self.large, is_credit_sale=True, total_amount=3000, amount_paid=500
+        )
+        # Fully paid credit sale: no outstanding balance.
+        Job.objects.create(
+            branch=self.branch, customer=self.none, is_credit_sale=True, total_amount=800, amount_paid=800
+        )
+        self.client.force_authenticate(self.user)
+
+    def _phones(self, params):
+        return [c["phone"] for c in self.client.get(CUSTOMERS_URL, params).json()["results"]]
+
+    def test_filter_has_outstanding_credit(self):
+        self.assertEqual(self._phones({"has_outstanding_credit": "true"}), ["0701", "0702"])
+        self.assertEqual(self._phones({"has_outstanding_credit": "false"}), ["0703"])
+
+    def test_order_by_credit_balance(self):
+        self.assertEqual(self._phones({"ordering": "-credit_balance"}), ["0702", "0701", "0703"])
+        self.assertEqual(self._phones({"ordering": "credit_balance"}), ["0703", "0701", "0702"])
+
+    def test_credit_summary(self):
+        data = self.client.get(f"{CUSTOMERS_URL}credit-summary/").json()
+        self.assertEqual(data, {"total_outstanding": "3000.00", "customers_with_balance": 2})
 
 
 class ListPageSizeTests(APITestCase):

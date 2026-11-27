@@ -57,15 +57,27 @@ export interface CustomerListResponse {
   results: Customer[];
 }
 
+export interface CustomerCreditSummary {
+  total_outstanding: string;
+  customers_with_balance: number;
+}
+
+export type CustomerOrdering = "credit_balance" | "-credit_balance";
+
 export interface CustomerListParams {
   search?: string;
   allow_credit?: boolean;
+  has_outstanding_credit?: boolean;
+  ordering?: CustomerOrdering;
   page?: number;
+  page_size?: number;
 }
 
 export interface CustomerAllParams {
   search?: string;
   allow_credit?: boolean;
+  has_outstanding_credit?: boolean;
+  ordering?: CustomerOrdering;
 }
 
 export interface CreateCustomerPayload {

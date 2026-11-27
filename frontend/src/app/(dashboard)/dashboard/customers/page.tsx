@@ -2,45 +2,221 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { PlusIcon, UsersIcon, SearchIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { PlusIcon, UsersIcon, SearchIcon, XIcon, WalletIcon } from "lucide-react";
+import type { ColumnsType, SorterResult } from "antd/es/table/interface";
+import type { TableProps } from "antd";
 
 import { useCustomersStore } from "@/stores/customers-store";
 import { useDebounce } from "@/hooks/use-debounce";
+import { useTableParams, type TableParams, type TableParamsPatch } from "@/hooks/use-table-params";
+import { useCurrency } from "@/contexts/currency-context";
 import { AddCustomerDialog } from "@/components/jobs/add-customer-dialog";
 import { Button } from "@/components/ui/button";
 import { WriteGuard } from "@/components/subscriptions/write-guard";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import type { Customer } from "@/types/customers/customer";
+import { BaseTable, PAGE_SIZE_OPTIONS } from "@/components/ui/base-table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { Customer, CustomerListParams, CustomerOrdering } from "@/types/customers/customer";
 import { PageHeader } from "@/components/layout/page-header";
 
-export default function CustomersPage() {
-  const { customersList, customersListLoading, fetchCustomersList } = useCustomersStore();
+const DEFAULT_PAGE_SIZE = 10;
 
-  const [search, setSearch] = React.useState("");
-  const [page, setPage] = React.useState(1);
+type BoolFilter = "" | "true" | "false";
+
+const boolFilter = (value: string | undefined): BoolFilter =>
+  value === "true" || value === "false" ? value : "";
+
+const toBool = (value: BoolFilter) => (value === "" ? undefined : value === "true");
+
+/** Reads the table state from the URL, ignoring anything malformed. Keys match the API's filter names. */
+function parseParams(params: TableParams) {
+  const page = Number(params.page);
+  const pageSize = Number(params.page_size);
+  const ordering: CustomerOrdering | undefined =
+    params.ordering === "credit_balance" || params.ordering === "-credit_balance" ? params.ordering : undefined;
+  return {
+    search: params.search ?? "",
+    allowCredit: boolFilter(params.allow_credit),
+    hasOutstanding: boolFilter(params.has_outstanding_credit),
+    ordering,
+    page: Number.isInteger(page) && page > 0 ? page : 1,
+    pageSize: PAGE_SIZE_OPTIONS.includes(pageSize) ? pageSize : DEFAULT_PAGE_SIZE,
+  };
+}
+
+function getColumns(
+  formatInCurrency: (amount: number) => string,
+  ordering: CustomerOrdering | undefined,
+): ColumnsType<Customer> {
+  return [
+    {
+      title: "Name",
+      key: "name",
+      render: (_, customer) => (
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">
+            {(customer.name ?? customer.phone).charAt(0).toUpperCase()}
+          </div>
+          <Link
+            href={`/dashboard/customers/${customer.id}`}
+            className="font-medium hover:underline"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {customer.name ?? <span className="text-muted-foreground/50 font-normal">—</span>}
+          </Link>
+          {customer.allow_credit && (
+            <Badge variant="secondary" className="text-xs">
+              Credit
+            </Badge>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: "Phone",
+      key: "phone",
+      render: (_, customer) => <span className="text-muted-foreground whitespace-nowrap">{customer.phone}</span>,
+    },
+    {
+      title: "Email",
+      key: "email",
+      responsive: ["sm"],
+      render: (_, customer) => (
+        <span className="text-muted-foreground">
+          {customer.email ?? <span className="text-muted-foreground/50">—</span>}
+        </span>
+      ),
+    },
+    {
+      title: "Outstanding credit",
+      key: "credit_balance",
+      align: "right",
+      sorter: true,
+      sortOrder: ordering === "credit_balance" ? "ascend" : ordering === "-credit_balance" ? "descend" : null,
+      sortDirections: ["descend", "ascend"],
+      render: (_, customer) => <CreditUsage customer={customer} formatInCurrency={formatInCurrency} />,
+    },
+    {
+      title: "Added",
+      key: "created_at",
+      responsive: ["md"],
+      render: (_, customer) => (
+        <span className="text-muted-foreground whitespace-nowrap">
+          {new Date(customer.created_at).toLocaleDateString()}
+        </span>
+      ),
+    },
+    {
+      title: <span className="sr-only">Actions</span>,
+      key: "actions",
+      align: "right",
+      render: (_, customer) => (
+        <Button variant="ghost" size="sm" asChild>
+          <Link href={`/dashboard/customers/${customer.id}`} onClick={(e) => e.stopPropagation()}>
+            View
+          </Link>
+        </Button>
+      ),
+    },
+  ];
+}
+
+export default function CustomersPage() {
+  // useSearchParams needs a Suspense boundary in the App Router.
+  return (
+    <React.Suspense fallback={<div className="h-64 rounded-xl border border-border bg-card animate-pulse md:m-6" />}>
+      <CustomersPageInner />
+    </React.Suspense>
+  );
+}
+
+function CustomersPageInner() {
+  const router = useRouter();
+  const {
+    customersList,
+    customersListLoading,
+    fetchCustomersList,
+    creditSummary,
+    creditSummaryLoading,
+    fetchCreditSummary,
+  } = useCustomersStore();
+  const { formatInCurrency } = useCurrency();
+
+  const [rawParams, updateParams] = useTableParams(true);
+  const { search, allowCredit, hasOutstanding, ordering, page, pageSize } = React.useMemo(
+    () => parseParams(rawParams),
+    [rawParams],
+  );
+  const [searchInput, setSearchInput] = React.useState(search);
   const [createOpen, setCreateOpen] = React.useState(false);
 
-  const debouncedSearch = useDebounce(search, 300);
+  const debouncedSearch = useDebounce(searchInput, 300);
+  // Only push once the input has settled, so a stale debounced value can't undo "Clear".
+  React.useEffect(() => {
+    if (debouncedSearch === searchInput && debouncedSearch !== search) {
+      updateParams({ search: debouncedSearch, page: undefined });
+    }
+  }, [debouncedSearch, searchInput, search, updateParams]);
+
+  const query: CustomerListParams = React.useMemo(
+    () => ({
+      search: search || undefined,
+      allow_credit: toBool(allowCredit),
+      has_outstanding_credit: toBool(hasOutstanding),
+      ordering,
+      page,
+      page_size: pageSize,
+    }),
+    [search, allowCredit, hasOutstanding, ordering, page, pageSize],
+  );
 
   React.useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch]);
+    fetchCustomersList(query);
+  }, [query, fetchCustomersList]);
 
   React.useEffect(() => {
-    fetchCustomersList({ search: debouncedSearch || undefined, page });
-  }, [debouncedSearch, page]);
+    fetchCreditSummary();
+  }, [fetchCreditSummary]);
 
-  function handleCustomerCreated(customer: Customer) {
-    fetchCustomersList({ search: debouncedSearch || undefined, page });
-    void customer;
+  const anyFilterActive = !!(search || allowCredit || hasOutstanding);
+
+  /** New filters show different rows, so start over on page 1. */
+  function changeFilters(patch: TableParamsPatch) {
+    updateParams({ ...patch, page: undefined });
   }
 
+  function clearFilters() {
+    setSearchInput("");
+    changeFilters({ search: undefined, allow_credit: undefined, has_outstanding_credit: undefined });
+  }
+
+  const handleTableChange: TableProps<Customer>["onChange"] = (pagination, _filters, sorter, { action }) => {
+    if (action === "sort") {
+      const { order } = sorter as SorterResult<Customer>;
+      changeFilters({
+        ordering: order === "ascend" ? "credit_balance" : order === "descend" ? "-credit_balance" : undefined,
+      });
+      return;
+    }
+    if (action === "paginate") {
+      const nextSize = pagination.pageSize ?? pageSize;
+      const nextPage = nextSize !== pageSize ? 1 : (pagination.current ?? 1);
+      updateParams({
+        page: nextPage === 1 ? undefined : String(nextPage),
+        page_size: nextSize === DEFAULT_PAGE_SIZE ? undefined : String(nextSize),
+      });
+    }
+  };
+
   const customers = customersList?.results ?? [];
-  const totalCount = customersList?.count ?? 0;
-  const pageSize = 10;
-  const totalPages = Math.ceil(totalCount / pageSize);
 
   return (
     <div className="flex flex-col gap-3 md:gap-6 md:p-6">
@@ -49,134 +225,170 @@ export default function CustomersPage() {
         primaryAction={{ label: "New Customer", icon: PlusIcon, onClick: () => setCreateOpen(true) }}
       />
 
-      {/* Search */}
-      <div className="relative w-full sm:max-w-sm">
-        <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-        <Input
-          className="pl-9"
-          placeholder="Search by name, phone or email..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
+      <OutstandingCreditCard
+        total={creditSummary ? Number(creditSummary.total_outstanding) : null}
+        customerCount={creditSummary?.customers_with_balance ?? 0}
+        loading={creditSummaryLoading && !creditSummary}
+        formatInCurrency={formatInCurrency}
+        onShowCustomers={() =>
+          changeFilters({ has_outstanding_credit: "true", ordering: "-credit_balance" })
+        }
+      />
 
-      {/* Table */}
-      <div className="rounded-xl border border-border overflow-hidden">
-        {customersListLoading ? (
-          <div className="p-4 space-y-3">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} className="h-12 w-full rounded-md" />
-            ))}
-          </div>
-        ) : customers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center">
-            <UsersIcon className="size-10 text-muted-foreground/50 mb-3" />
-            <p className="text-sm font-medium text-muted-foreground">
-              {search ? "No customers match your search" : "No customers yet"}
-            </p>
-            {!search && (
-              <>
-                <p className="text-xs text-muted-foreground mt-1 mb-4">
-                  Add your first customer to get started.
-                </p>
-                <WriteGuard>
-                  <Button size="sm" onClick={() => setCreateOpen(true)}>
-                    <PlusIcon />
-                    Add Customer
-                  </Button>
-                </WriteGuard>
-              </>
+      <div className="rounded-xl border border-border overflow-hidden bg-card">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between px-4 md:px-5 py-4 border-b border-border bg-muted/30">
+          <div className="flex items-center gap-2 shrink-0">
+            <UsersIcon className="size-4 text-muted-foreground" />
+            <p className="text-sm font-medium">Customers</p>
+            {customersList && (
+              <span className="text-xs text-muted-foreground">
+                ({customersList.count}
+                {anyFilterActive ? " matching" : ""})
+              </span>
             )}
           </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 border-b border-border">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground">Phone</th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden sm:table-cell">Email</th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden lg:table-cell">Outstanding credit</th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden md:table-cell">Added</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {customers.map((customer) => (
-                <tr key={customer.id} className="hover:bg-muted/30 transition-colors">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">
-                        {(customer.name ?? customer.phone).charAt(0).toUpperCase()}
-                      </div>
-                      <span className="font-medium">
-                        {customer.name ?? <span className="text-muted-foreground/50 font-normal">—</span>}
-                      </span>
-                      {customer.allow_credit && (
-                        <Badge variant="secondary" className="text-xs">
-                          Credit
-                        </Badge>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">{customer.phone}</td>
-                  <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">
-                    {customer.email ?? <span className="text-muted-foreground/50">—</span>}
-                  </td>
-                  <td className="px-4 py-3 hidden lg:table-cell">
-                    <CreditUsage customer={customer} />
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">
-                    {new Date(customer.created_at).toLocaleDateString()}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Link href={`/dashboard/customers/${customer.id}`}>
-                      <Button variant="ghost" size="sm">View</Button>
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
 
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>
-            Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalCount)} of {totalCount}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1 || customersListLoading}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages || customersListLoading}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:justify-end">
+            <div className="relative col-span-2 sm:w-64">
+              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <Input
+                className="pl-9 h-9"
+                placeholder="Search by name, phone or email..."
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+              />
+            </div>
+
+            <Select value={allowCredit} onValueChange={(v) => changeFilters({ allow_credit: v })}>
+              <SelectTrigger className="h-9 w-full sm:w-36 text-xs">
+                <SelectValue placeholder="All customers" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">All customers</SelectItem>
+                <SelectItem value="true">Credit allowed</SelectItem>
+                <SelectItem value="false">No credit</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={hasOutstanding} onValueChange={(v) => changeFilters({ has_outstanding_credit: v })}>
+              <SelectTrigger className="h-9 w-full sm:w-40 text-xs">
+                <SelectValue placeholder="Any balance" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">Any balance</SelectItem>
+                <SelectItem value="true">Has outstanding</SelectItem>
+                <SelectItem value="false">No outstanding</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {anyFilterActive && (
+              <Button variant="ghost" size="sm" className="h-9 text-xs" onClick={clearFilters}>
+                <XIcon />
+                Clear
+              </Button>
+            )}
           </div>
         </div>
-      )}
+
+        <BaseTable<Customer>
+          rowKey="id"
+          columns={getColumns(formatInCurrency, ordering)}
+          dataSource={customers}
+          loading={customersListLoading}
+          onChange={handleTableChange}
+          onRow={(customer) => ({
+            onClick: () => router.push(`/dashboard/customers/${customer.id}`),
+            className: "cursor-pointer",
+          })}
+          locale={{
+            emptyText: (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <UsersIcon className="size-10 text-muted-foreground/50 mb-3" />
+                <p className="text-sm font-medium text-muted-foreground">
+                  {anyFilterActive ? "No customers match these filters" : "No customers yet"}
+                </p>
+                {!anyFilterActive && (
+                  <>
+                    <p className="text-xs text-muted-foreground mt-1 mb-4">Add your first customer to get started.</p>
+                    <WriteGuard>
+                      <Button size="sm" onClick={() => setCreateOpen(true)}>
+                        <PlusIcon />
+                        Add Customer
+                      </Button>
+                    </WriteGuard>
+                  </>
+                )}
+              </div>
+            ),
+          }}
+          pagination={{
+            current: page,
+            pageSize,
+            total: customersList?.count ?? 0,
+          }}
+        />
+      </div>
 
       <AddCustomerDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        onCreated={handleCustomerCreated}
+        onCreated={() => fetchCustomersList(query)}
       />
     </div>
   );
 }
 
-function CreditUsage({ customer }: { customer: Customer }) {
+function OutstandingCreditCard({
+  total,
+  customerCount,
+  loading,
+  formatInCurrency,
+  onShowCustomers,
+}: {
+  total: number | null;
+  customerCount: number;
+  loading: boolean;
+  formatInCurrency: (amount: number) => string;
+  onShowCustomers: () => void;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-card px-4 md:px-5 py-4 flex items-center justify-between gap-4">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="size-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+          <WalletIcon className="size-5" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground">Total outstanding credit</p>
+          {loading || total === null ? (
+            <div className="h-7 w-32 rounded bg-muted animate-pulse mt-0.5" />
+          ) : (
+            <p className="text-xl font-semibold tabular-nums">{formatInCurrency(total)}</p>
+          )}
+          {!loading && total !== null && (
+            <p className="text-xs text-muted-foreground/70">
+              {customerCount === 0
+                ? "No customers owe anything"
+                : `Across ${customerCount} customer${customerCount === 1 ? "" : "s"}`}
+            </p>
+          )}
+        </div>
+      </div>
+      {customerCount > 0 && (
+        <Button variant="outline" size="sm" className="shrink-0" onClick={onShowCustomers}>
+          View
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function CreditUsage({
+  customer,
+  formatInCurrency,
+}: {
+  customer: Customer;
+  formatInCurrency: (amount: number) => string;
+}) {
   const balance = Number(customer.credit_balance ?? 0);
   if (!customer.allow_credit && balance <= 0) {
     return <span className="text-muted-foreground/50">—</span>;
@@ -184,8 +396,11 @@ function CreditUsage({ customer }: { customer: Customer }) {
   const limit = Number(customer.credit_limit);
   const atLimit = balance >= limit;
   return (
-    <span className={atLimit ? "whitespace-nowrap font-medium text-destructive" : "whitespace-nowrap font-medium"}>
-      KES {balance.toLocaleString()}
-    </span>
+    <div className="whitespace-nowrap tabular-nums">
+      <span className={atLimit ? "font-medium text-destructive" : "font-medium"}>{formatInCurrency(balance)}</span>
+      {customer.allow_credit && (
+        <p className="text-xs text-muted-foreground/70">of {formatInCurrency(limit)}</p>
+      )}
+    </div>
   );
 }
