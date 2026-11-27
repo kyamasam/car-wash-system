@@ -107,3 +107,53 @@ class CreditReportTests(APITestCase):
 
         self.assertEqual([j["job_id"] for j in data["uninvoiced"]], [str(pending.id)])
         self.assertEqual(Decimal(data["uninvoiced_total"]), Decimal("300"))
+
+
+REVENUE_URL = "/api/reports/revenue/"
+
+
+class RevenueCreditTests(APITestCase):
+    setUp = CreditReportTests.setUp
+    _credit_job = CreditReportTests._credit_job
+    _pay = CreditReportTests._pay
+
+    def _report(self, **params):
+        response = self.client.get(REVENUE_URL, params)
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def test_credit_sales_reported_beside_cash_revenue(self):
+        job = self._credit_job(1000, paid=400)
+        self._pay(job, 400)
+        self._credit_job(500, created_at=self.today - timedelta(days=60))
+
+        today = self.today.date().isoformat()
+        data = self._report(start_date=today, end_date=today)
+
+        self.assertEqual(Decimal(data["credit_issued"]), Decimal("1000"))
+        self.assertEqual(Decimal(data["credit_unpaid"]), Decimal("600"))
+        self.assertEqual(data["credit_jobs"], 1)
+        # Only the repaid part is revenue.
+        self.assertEqual(Decimal(data["gross_revenue"]), Decimal("400"))
+        self.assertEqual(Decimal(data["profit"]), Decimal("400"))
+        self.assertEqual(Decimal(data["time_series"][0]["credit_issued"]), Decimal("1000"))
+
+    def test_credit_only_period_gets_a_row(self):
+        self._credit_job(700)
+
+        data = self._report()
+
+        self.assertEqual(len(data["time_series"]), 1)
+        self.assertEqual(Decimal(data["time_series"][0]["total"]), Decimal("0"))
+        self.assertEqual(Decimal(data["time_series"][0]["credit_issued"]), Decimal("700"))
+
+    def test_credit_excludes_cancelled_deleted_and_other_branch(self):
+        self._credit_job(100, status=JobStatus.CANCELLED)
+        self._credit_job(200, deleted_at=self.today)
+        self._credit_job(400, branch=self.other_branch)
+
+        data = self._report()
+
+        self.assertEqual(Decimal(data["credit_issued"]), Decimal("0"))
+        self.assertEqual(Decimal(data["credit_unpaid"]), Decimal("0"))
+        self.assertEqual(data["credit_jobs"], 0)

@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useJobsSummaryReport } from "@/hooks/reports/use-jobs-summary-report";
 import { useRevenueReport } from "@/hooks/reports/use-revenue-report";
 import { useJobsStore } from "@/stores/jobs-store";
-import { Activity, Car, CheckCircle2, Receipt, Wallet } from "lucide-react";
+import { Activity, Car, CheckCircle2, CreditCard, Receipt, Wallet } from "lucide-react";
 import type { ElementType } from "react";
 import { useEffect } from "react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -97,6 +97,14 @@ export default function DashboardPage() {
     : revenue
       ? formatKes(parseFloat(revenue.net_revenue))
       : "KES 0";
+  const creditToday = revenueLoading
+    ? undefined
+    : revenue
+      ? formatKes(parseFloat(revenue.credit_issued))
+      : "KES 0";
+  const creditSub = revenue
+    ? `${revenue.credit_jobs} jobs · ${formatKes(parseFloat(revenue.credit_unpaid))} unpaid`
+    : "Credit sales made today";
   const expensesToday = revenueLoading
     ? undefined
     : revenue
@@ -114,7 +122,7 @@ export default function DashboardPage() {
     <div className="space-y-3 md:space-y-6">
       <PageHeader title="Today's Overview" />
 
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2 sm:gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2 sm:gap-4">
 
         <StatCard
           label="Active Jobs"
@@ -141,6 +149,14 @@ export default function DashboardPage() {
           loading={revenueLoading}
         />
         <StatCard
+          label="Credit Today"
+          shortLabel="Credit"
+          value={creditToday ?? "—"}
+          sub={creditSub}
+          icon={CreditCard}
+          loading={revenueLoading}
+        />
+        <StatCard
           label="Expenses Today"
           shortLabel="Expenses"
           value={expensesToday ?? "—"}
@@ -151,7 +167,6 @@ export default function DashboardPage() {
         <StatCard
           label="Profit Today"
           shortLabel="Profit"
-          className="col-span-2 md:col-span-1"
           value={profitToday ?? "—"}
           sub="Profit (Revenue - Commissions - expenses)"
           icon={Car}

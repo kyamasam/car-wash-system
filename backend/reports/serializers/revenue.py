@@ -8,6 +8,7 @@ class RevenueTimeSeriesItemSerializer(serializers.Serializer):
     expenses = serializers.DecimalField(max_digits=14, decimal_places=2)
     commissions = serializers.DecimalField(max_digits=14, decimal_places=2)
     profit = serializers.DecimalField(max_digits=14, decimal_places=2)
+    credit_issued = serializers.DecimalField(max_digits=14, decimal_places=2)
 
 
 class RevenueMethodBreakdownSerializer(serializers.Serializer):
@@ -27,6 +28,9 @@ class RevenueReportSerializer(serializers.Serializer):
     total_expenses = serializers.DecimalField(max_digits=14, decimal_places=2)
     total_commissions_paid = serializers.DecimalField(max_digits=14, decimal_places=2)
     profit = serializers.DecimalField(max_digits=14, decimal_places=2)
+    credit_issued = serializers.DecimalField(max_digits=14, decimal_places=2)
+    credit_unpaid = serializers.DecimalField(max_digits=14, decimal_places=2)
+    credit_jobs = serializers.IntegerField()
     total_jobs = serializers.IntegerField()
     time_series = RevenueTimeSeriesItemSerializer(many=True)
     method_breakdown = RevenueMethodBreakdownSerializer(many=True)

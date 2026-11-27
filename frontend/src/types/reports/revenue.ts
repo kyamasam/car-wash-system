@@ -5,6 +5,7 @@ export interface RevenueTimeSeriesItem {
   expenses: string;
   commissions: string;
   profit: string;
+  credit_issued: string;
 }
 
 export interface RevenueMethodBreakdown {
@@ -24,6 +25,9 @@ export interface RevenueReport {
   total_expenses: string;
   total_commissions_paid: string;
   profit: string;
+  credit_issued: string;
+  credit_unpaid: string;
+  credit_jobs: number;
   total_jobs: number;
   time_series: RevenueTimeSeriesItem[];
   method_breakdown: RevenueMethodBreakdown[];
