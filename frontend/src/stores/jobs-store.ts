@@ -58,6 +58,10 @@ interface JobsStore {
   statusUpdating: Record<string, boolean>;
   updateJobStatus: (id: string, status: JobStatus) => Promise<void>;
 
+  creditUpdating: Record<string, boolean>;
+  /** Marks a sale as credit (or back to cash); the backend enforces the customer's credit limit. */
+  setCreditSale: (id: string, isCreditSale: boolean) => Promise<boolean>;
+
   deleteJob: (id: string) => Promise<boolean>;
 }
 
@@ -136,6 +140,33 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
       }));
     } catch {
       set((s) => ({ statusUpdating: { ...s.statusUpdating, [id]: false } }));
+    }
+  },
+
+  creditUpdating: {},
+
+  setCreditSale: async (id, isCreditSale) => {
+    set((s) => ({ creditUpdating: { ...s.creditUpdating, [id]: true } }));
+    try {
+      const { data } = await axiosInstance.post<JobDetail>(`/jobs/${id}/credit/`, {
+        is_credit_sale: isCreditSale,
+      });
+      set((s) => ({
+        creditUpdating: { ...s.creditUpdating, [id]: false },
+        jobsList: s.jobsList
+          ? {
+              ...s.jobsList,
+              results: s.jobsList.results.map((j) =>
+                j.id === id ? { ...j, is_credit_sale: data.is_credit_sale } : j
+              ),
+            }
+          : s.jobsList,
+        jobDetail: s.jobDetail?.id === id ? data : s.jobDetail,
+      }));
+      return true;
+    } catch {
+      set((s) => ({ creditUpdating: { ...s.creditUpdating, [id]: false } }));
+      return false;
     }
   },
 

@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeftIcon, Loader2Icon, Trash2Icon, PlusIcon, CarIcon, PencilIcon } from "lucide-react";
+import { ArrowLeftIcon, Trash2Icon, PlusIcon, CarIcon, PencilIcon, PhoneIcon, MailIcon, StickyNoteIcon, CalendarIcon } from "lucide-react";
 
 import { useCustomersStore } from "@/stores/customers-store";
 import { useVehiclesStore } from "@/stores/vehicles-store";
@@ -11,11 +11,11 @@ import { AddVehicleDialog } from "@/components/jobs/add-vehicle-dialog";
 import { CustomerCreditCard } from "@/components/customers/customer-credit-card";
 import { CustomerSalesList } from "@/components/customers/customer-sales-list";
 import { CustomerInvoicesList } from "@/components/customers/customer-invoices-list";
+import { EditCustomerDialog } from "@/components/customers/edit-customer-dialog";
 import { useCurrentUser } from "@/hooks/auth/use-current-user";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { BaseTable } from "@/components/ui/base-table";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
@@ -27,8 +27,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import type { ColumnsType } from "antd/es/table";
 import type { UpdateCustomerPayload, Vehicle } from "@/types/customers/customer";
 import { PageHeader } from "@/components/layout/page-header";
+import { cn } from "@/lib/utils";
 
 const VEHICLE_CATEGORY_LABELS: Record<string, string> = {
   saloon: "Saloon",
@@ -39,9 +41,52 @@ const VEHICLE_CATEGORY_LABELS: Record<string, string> = {
   other: "Other",
 };
 
+const TABS = ["sales", "invoices", "vehicles"] as const;
+type Tab = (typeof TABS)[number];
+const TAB_LABELS: Record<Tab, string> = { sales: "Sales", invoices: "Invoices", vehicles: "Vehicles" };
+const isTab = (value: string | null): value is Tab => !!value && (TABS as readonly string[]).includes(value);
+
 export default function CustomerDetailPage() {
+  // useSearchParams needs a Suspense boundary in the App Router.
+  return (
+    <React.Suspense fallback={<CustomerDetailSkeleton />}>
+      <CustomerDetail />
+    </React.Suspense>
+  );
+}
+
+function CustomerDetailSkeleton() {
+  return (
+    <div className="flex flex-col gap-3 md:gap-6 md:p-6">
+      <Skeleton className="h-8 w-48" />
+      <div className="grid grid-cols-12 gap-3 md:gap-6">
+        <Skeleton className="col-span-12 lg:col-span-4 h-32 rounded-xl" />
+        <Skeleton className="col-span-12 lg:col-span-8 h-32 rounded-xl" />
+        <Skeleton className="col-span-12 h-9 w-72 rounded-lg" />
+        <Skeleton className="col-span-12 h-64 rounded-xl" />
+      </div>
+    </div>
+  );
+}
+
+function CustomerDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const activeTab: Tab = isTab(tabParam) ? tabParam : "sales";
+
+  const [salesCount, setSalesCount] = React.useState<number | null>(null);
+  const [invoicesCount, setInvoicesCount] = React.useState<number | null>(null);
+
+  function selectTab(tab: Tab) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (tab === "sales") params.delete("tab");
+    else params.set("tab", tab);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
 
   const {
     currentCustomer,
@@ -58,69 +103,30 @@ export default function CustomerDetailPage() {
     !!currentUser &&
     (currentUser.role === "owner" || currentUser.role === "manager" || String(currentUser.is_admin) === "true");
 
-  const [form, setForm] = React.useState({
-    name: "",
-    phone: "",
-    email: "",
-    notes: "",
-  });
-  const [isSaving, setIsSaving] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
-  const [dirty, setDirty] = React.useState(false);
-  // Mobile only: the editor is collapsed behind a summary until "Edit" is tapped.
-  const [editing, setEditing] = React.useState(false);
+  const [editOpen, setEditOpen] = React.useState(false);
 
   const [addVehicleOpen, setAddVehicleOpen] = React.useState(false);
   const [vehicleToDelete, setVehicleToDelete] = React.useState<Vehicle | null>(null);
   const [isDeletingVehicle, setIsDeletingVehicle] = React.useState(false);
+  const [vehiclePage, setVehiclePage] = React.useState(1);
+  const [vehiclePageSize, setVehiclePageSize] = React.useState(10);
 
   React.useEffect(() => {
     fetchCustomerById(id);
-    fetchVehiclesList({ customer: id });
+    fetchVehiclesList({ customer: id, page: 1, page_size: 10 });
   }, [id]);
 
-  const resetForm = React.useCallback(() => {
-    if (!currentCustomer) return;
-    setForm({
-      name: currentCustomer.name ?? "",
-      phone: currentCustomer.phone,
-      email: currentCustomer.email ?? "",
-      notes: currentCustomer.notes ?? "",
-    });
-    setDirty(false);
-  }, [currentCustomer]);
-
-  React.useEffect(() => {
-    resetForm();
-  }, [resetForm]);
-
-  function handleCancelEdit() {
-    resetForm();
-    setEditing(false);
+  function loadVehicles(page: number, pageSize: number) {
+    setVehiclePage(page);
+    setVehiclePageSize(pageSize);
+    fetchVehiclesList({ customer: id, page, page_size: pageSize });
   }
 
-  function handleChange(field: string, value: string) {
-    setForm((f) => ({ ...f, [field]: value }));
-    setDirty(true);
-  }
-
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    setIsSaving(true);
-    try {
-      const payload: UpdateCustomerPayload = {
-        name: form.name || null,
-        phone: form.phone,
-        email: form.email || null,
-        notes: form.notes || null,
-      };
-      const updated = await updateCustomer(id, payload);
-      useCustomersStore.setState({ currentCustomer: updated });
-      setEditing(false);
-    } finally {
-      setIsSaving(false);
-    }
+  async function handleSave(payload: UpdateCustomerPayload) {
+    const updated = await updateCustomer(id, payload);
+    useCustomersStore.setState({ currentCustomer: updated });
   }
 
   async function handleSaveCredit(payload: UpdateCustomerPayload) {
@@ -138,9 +144,8 @@ export default function CustomerDetailPage() {
     }
   }
 
-  function handleVehicleCreated(vehicle: Vehicle) {
-    fetchVehiclesList({ customer: id });
-    void vehicle;
+  function handleVehicleCreated() {
+    loadVehicles(vehiclePage, vehiclePageSize);
   }
 
   async function handleDeleteVehicle() {
@@ -148,7 +153,9 @@ export default function CustomerDetailPage() {
     setIsDeletingVehicle(true);
     try {
       await deleteVehicle(vehicleToDelete.id);
-      fetchVehiclesList({ customer: id });
+      // Step back if that was the last vehicle on a later page.
+      const lastOnPage = (vehiclesList?.results.length ?? 0) === 1 && vehiclePage > 1;
+      loadVehicles(lastOnPage ? vehiclePage - 1 : vehiclePage, vehiclePageSize);
       setVehicleToDelete(null);
     } finally {
       setIsDeletingVehicle(false);
@@ -156,16 +163,7 @@ export default function CustomerDetailPage() {
   }
 
   if (currentCustomerLoading) {
-    return (
-      <div className="flex flex-col gap-3 md:gap-6 md:p-6 max-w-6xl">
-        <Skeleton className="h-8 w-48" />
-        <div className="space-y-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-10 w-full" />
-          ))}
-        </div>
-      </div>
-    );
+    return <CustomerDetailSkeleton />;
   }
 
   if (currentCustomerError || !currentCustomer) {
@@ -185,137 +183,121 @@ export default function CustomerDetailPage() {
   }
 
   const vehicles = vehiclesList?.results ?? [];
+  const vehicleColumns: ColumnsType<Vehicle> = [
+    {
+      title: "Plate",
+      key: "plate",
+      render: (_, vehicle) => <span className="font-mono font-medium whitespace-nowrap">{vehicle.plate_number}</span>,
+    },
+    {
+      title: "Category",
+      key: "category",
+      responsive: ["sm"],
+      render: (_, vehicle) =>
+        vehicle.vehicle_category ? (
+          <Badge variant="secondary" className="text-xs capitalize">
+            {VEHICLE_CATEGORY_LABELS[vehicle.vehicle_category] ?? vehicle.vehicle_category}
+          </Badge>
+        ) : (
+          <span className="text-muted-foreground/50">—</span>
+        ),
+    },
+    {
+      title: "Make / Model",
+      key: "make_model",
+      responsive: ["md"],
+      render: (_, vehicle) => (
+        <span className="text-muted-foreground">
+          {[vehicle.make, vehicle.model].filter(Boolean).join(" ") || (
+            <span className="text-muted-foreground/50">—</span>
+          )}
+        </span>
+      ),
+    },
+    {
+      title: "Color",
+      key: "color",
+      responsive: ["lg"],
+      render: (_, vehicle) => (
+        <span className="text-muted-foreground">
+          {vehicle.color ?? <span className="text-muted-foreground/50">—</span>}
+        </span>
+      ),
+    },
+    {
+      title: <span className="sr-only">Actions</span>,
+      key: "actions",
+      align: "right",
+      render: (_, vehicle) => (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-destructive hover:text-destructive hover:bg-destructive/10"
+          aria-label={`Remove ${vehicle.plate_number}`}
+          onClick={() => setVehicleToDelete(vehicle)}
+        >
+          <Trash2Icon className="size-3.5" />
+        </Button>
+      ),
+    },
+  ];
+  const counts: Record<Tab, number | null> = {
+    sales: salesCount,
+    invoices: invoicesCount,
+    vehicles: vehiclesList ? vehiclesList.count : null,
+  };
 
   return (
-    <div className="flex flex-col gap-3 md:gap-6 md:p-6 max-w-6xl">
+    <div className="flex flex-col gap-3 md:gap-6 md:p-6">
       <PageHeader
         back="/dashboard/customers"
         title={currentCustomer.name ?? currentCustomer.phone}
         actions={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2Icon className="size-4" />
-            Delete
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+              <PencilIcon className="size-4" />
+              <span className="max-sm:sr-only">Edit customer</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:text-destructive hover:bg-destructive/10"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2Icon className="size-4" />
+              <span className="max-sm:sr-only">Delete customer</span>
+            </Button>
+          </>
         }
       />
 
-      <div className="grid gap-3 md:gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
-        <div className="flex flex-col gap-3 md:gap-6 min-w-0">
-          {/* Mobile summary; the editor below replaces it while editing */}
-          {!editing && (
-            <div className="lg:hidden rounded-xl border border-border p-4">
-              <div className="flex items-start justify-between gap-3">
-                <dl className="min-w-0 space-y-1 text-sm">
-                  <div className="flex gap-2">
-                    <dt className="text-muted-foreground w-12 shrink-0">Phone</dt>
-                    <dd className="font-medium truncate">{currentCustomer.phone}</dd>
-                  </div>
-                  {currentCustomer.email && (
-                    <div className="flex gap-2">
-                      <dt className="text-muted-foreground w-12 shrink-0">Email</dt>
-                      <dd className="truncate">{currentCustomer.email}</dd>
-                    </div>
-                  )}
-                  {currentCustomer.notes && (
-                    <div className="flex gap-2">
-                      <dt className="text-muted-foreground w-12 shrink-0">Notes</dt>
-                      <dd className="text-muted-foreground line-clamp-2">{currentCustomer.notes}</dd>
-                    </div>
-                  )}
-                </dl>
-                <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                  <PencilIcon className="size-3.5" />
-                  Edit
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground mt-3">
-                Added {new Date(currentCustomer.created_at).toLocaleDateString()}
-              </p>
-            </div>
-          )}
+      <div className="grid grid-cols-12 gap-3 md:gap-6">
+        {/* Basic details (read-only; edited via the dialog) */}
+        <div className="col-span-12 lg:col-span-4 rounded-xl border border-border p-4 md:p-5 min-w-0">
+          <p className="text-sm font-medium text-muted-foreground mb-3">Details</p>
+          <dl className="space-y-2 text-sm">
+            <DetailRow icon={PhoneIcon} label="Phone">
+              <span className="font-medium">{currentCustomer.phone}</span>
+            </DetailRow>
+            <DetailRow icon={MailIcon} label="Email">
+              {currentCustomer.email ?? <span className="text-muted-foreground/50">—</span>}
+            </DetailRow>
+            <DetailRow icon={StickyNoteIcon} label="Notes">
+              {currentCustomer.notes ? (
+                <span className="text-muted-foreground line-clamp-2 whitespace-normal">{currentCustomer.notes}</span>
+              ) : (
+                <span className="text-muted-foreground/50">—</span>
+              )}
+            </DetailRow>
+            <DetailRow icon={CalendarIcon} label="Added">
+              <span className="text-muted-foreground">
+                {new Date(currentCustomer.created_at).toLocaleDateString()}
+              </span>
+            </DetailRow>
+          </dl>
+        </div>
 
-          {/* Edit form */}
-          <form
-            onSubmit={handleSave}
-            className={`${editing ? "" : "hidden"} lg:block rounded-xl border border-border`}
-          >
-            <div className="p-5 space-y-4">
-              <p className="text-sm font-medium text-muted-foreground">Basic information</p>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="phone">
-                    Phone <span className="text-destructive">*</span>
-                  </Label>
-                  <Input
-                    id="phone"
-                    placeholder="e.g. 0712345678"
-                    value={form.phone}
-                    onChange={(e) => handleChange("phone", e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="name">Name</Label>
-                  <Input
-                    id="name"
-                    placeholder="Customer name"
-                    value={form.name}
-                    onChange={(e) => handleChange("name", e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="customer@email.com"
-                  value={form.email}
-                  onChange={(e) => handleChange("email", e.target.value)}
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="notes">Notes</Label>
-                <Input
-                  id="notes"
-                  placeholder="Any notes about this customer..."
-                  value={form.notes}
-                  onChange={(e) => handleChange("notes", e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-border bg-muted/20 rounded-b-xl">
-              <p className="text-xs text-muted-foreground">
-                Added {new Date(currentCustomer.created_at).toLocaleDateString()}
-              </p>
-              <div className="flex gap-2">
-                <Button type="button" size="sm" variant="ghost" className="lg:hidden" onClick={handleCancelEdit}>
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm" disabled={!dirty || isSaving || !form.phone.trim()}>
-                  {isSaving ? (
-                    <>
-                      <Loader2Icon className="animate-spin" />
-                      Saving...
-                    </>
-                  ) : (
-                    "Save Changes"
-                  )}
-                </Button>
-              </div>
-            </div>
-          </form>
-
+        <div className="col-span-12 lg:col-span-8 min-w-0">
           <CustomerCreditCard
             key={`${currentCustomer.allow_credit}-${currentCustomer.credit_limit}`}
             customer={currentCustomer}
@@ -324,13 +306,69 @@ export default function CustomerDetailPage() {
           />
         </div>
 
-        <div className="flex flex-col gap-3 md:gap-6 min-w-0">
-          <CustomerSalesList customerId={id} />
-          <CustomerInvoicesList customerId={id} />
+        {/* Section pills */}
+        <div className="col-span-12 min-w-0 -mx-4 px-4 md:mx-0 md:px-0 overflow-x-auto">
+          <div role="tablist" aria-label="Customer sections" className="inline-flex gap-1 rounded-lg bg-muted p-1">
+            {TABS.map((tab) => {
+              const active = tab === activeTab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  id={`customer-tab-${tab}`}
+                  aria-selected={active}
+                  aria-controls={`customer-panel-${tab}`}
+                  onClick={() => selectTab(tab)}
+                  className={cn(
+                    "whitespace-nowrap rounded-md px-3 md:px-4 py-1.5 text-sm font-medium transition-colors",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    active
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {TAB_LABELS[tab]}
+                  {counts[tab] !== null && (
+                    <span className={cn("ml-1", active ? "text-muted-foreground" : "text-muted-foreground/70")}>
+                      ({counts[tab]})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
+        {/* Panels stay mounted so filters, pages and selections survive tab switches. */}
+        <div
+          role="tabpanel"
+          id="customer-panel-sales"
+          aria-labelledby="customer-tab-sales"
+          hidden={activeTab !== "sales"}
+          className="col-span-12 min-w-0"
+        >
+          <CustomerSalesList customerId={id} onCountChange={setSalesCount} />
+        </div>
+        <div
+          role="tabpanel"
+          id="customer-panel-invoices"
+          aria-labelledby="customer-tab-invoices"
+          hidden={activeTab !== "invoices"}
+          className="col-span-12 min-w-0"
+        >
+          <CustomerInvoicesList customerId={id} onCountChange={setInvoicesCount} />
+        </div>
+        <div
+          role="tabpanel"
+          id="customer-panel-vehicles"
+          aria-labelledby="customer-tab-vehicles"
+          hidden={activeTab !== "vehicles"}
+          className="col-span-12 min-w-0"
+        >
           {/* Vehicles */}
-          <div className="rounded-xl border border-border overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-muted/30">
+          <div className="rounded-xl border border-border overflow-hidden bg-card">
+            <div className="flex items-center justify-between px-4 md:px-5 py-4 border-b border-border bg-muted/30">
               <div className="flex items-center gap-2">
                 <CarIcon className="size-4 text-muted-foreground" />
                 <p className="text-sm font-medium">Vehicles</p>
@@ -341,67 +379,37 @@ export default function CustomerDetailPage() {
               </Button>
             </div>
 
-            {vehiclesListLoading ? (
-              <div className="p-4 space-y-3">
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <Skeleton key={i} className="h-10 w-full rounded-md" />
-                ))}
-              </div>
-            ) : vehicles.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-10 text-center">
-                <CarIcon className="size-8 text-muted-foreground/40 mb-2" />
-                <p className="text-sm text-muted-foreground">No vehicles added yet.</p>
-              </div>
-            ) : (
-              <table className="w-full text-sm">
-                <thead className="bg-muted/20">
-                  <tr>
-                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Plate</th>
-                    <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden sm:table-cell">Category</th>
-                    <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden md:table-cell">Make / Model</th>
-                    <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden lg:table-cell">Color</th>
-                    <th className="px-4 py-3" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {vehicles.map((vehicle) => (
-                    <tr key={vehicle.id} className="hover:bg-muted/20 transition-colors">
-                      <td className="px-4 py-3 font-mono font-medium">{vehicle.plate_number}</td>
-                      <td className="px-4 py-3 hidden sm:table-cell">
-                        {vehicle.vehicle_category ? (
-                          <Badge variant="secondary" className="text-xs capitalize">
-                            {VEHICLE_CATEGORY_LABELS[vehicle.vehicle_category] ?? vehicle.vehicle_category}
-                          </Badge>
-                        ) : (
-                          <span className="text-muted-foreground/50">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">
-                        {[vehicle.make, vehicle.model].filter(Boolean).join(" ") || (
-                          <span className="text-muted-foreground/50">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell">
-                        {vehicle.color ?? <span className="text-muted-foreground/50">—</span>}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                          onClick={() => setVehicleToDelete(vehicle)}
-                        >
-                          <Trash2Icon className="size-3.5" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+            <BaseTable<Vehicle>
+              rowKey="id"
+              columns={vehicleColumns}
+              dataSource={vehicles}
+              loading={vehiclesListLoading}
+              locale={{
+                emptyText: (
+                  <div className="flex flex-col items-center justify-center py-8 text-center">
+                    <CarIcon className="size-8 text-muted-foreground/40 mb-2" />
+                    <p className="text-sm text-muted-foreground">No vehicles added yet.</p>
+                  </div>
+                ),
+              }}
+              pagination={{
+                current: vehiclePage,
+                pageSize: vehiclePageSize,
+                total: vehiclesList?.count ?? 0,
+                onChange: (nextPage, nextSize) =>
+                  loadVehicles(nextSize !== vehiclePageSize ? 1 : nextPage, nextSize),
+              }}
+            />
           </div>
         </div>
       </div>
+
+      <EditCustomerDialog
+        customer={currentCustomer}
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        onSave={handleSave}
+      />
 
       {/* Delete customer confirmation */}
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
@@ -454,6 +462,24 @@ export default function CustomerDetailPage() {
         onCreated={handleVehicleCreated}
         defaultCustomerId={id}
       />
+    </div>
+  );
+}
+
+function DetailRow({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-2 min-w-0">
+      <Icon className="size-4 mt-0.5 shrink-0 text-muted-foreground" />
+      <dt className="sr-only">{label}</dt>
+      <dd className="min-w-0 truncate">{children}</dd>
     </div>
   );
 }

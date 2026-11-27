@@ -95,6 +95,7 @@ export default function CustomersPage() {
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Phone</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden sm:table-cell">Email</th>
+                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden lg:table-cell">Outstanding credit</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden md:table-cell">Added</th>
                 <th className="px-4 py-3" />
               </tr>
@@ -120,6 +121,9 @@ export default function CustomersPage() {
                   <td className="px-4 py-3 text-muted-foreground">{customer.phone}</td>
                   <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">
                     {customer.email ?? <span className="text-muted-foreground/50">—</span>}
+                  </td>
+                  <td className="px-4 py-3 hidden lg:table-cell">
+                    <CreditUsage customer={customer} />
                   </td>
                   <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">
                     {new Date(customer.created_at).toLocaleDateString()}
@@ -169,5 +173,19 @@ export default function CustomersPage() {
         onCreated={handleCustomerCreated}
       />
     </div>
+  );
+}
+
+function CreditUsage({ customer }: { customer: Customer }) {
+  const balance = Number(customer.credit_balance ?? 0);
+  if (!customer.allow_credit && balance <= 0) {
+    return <span className="text-muted-foreground/50">—</span>;
+  }
+  const limit = Number(customer.credit_limit);
+  const atLimit = balance >= limit;
+  return (
+    <span className={atLimit ? "whitespace-nowrap font-medium text-destructive" : "whitespace-nowrap font-medium"}>
+      KES {balance.toLocaleString()}
+    </span>
   );
 }

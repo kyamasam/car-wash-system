@@ -66,6 +66,8 @@ export interface Customer {
   name: string | null;
   phone: string;
   email: string | null;
+  allow_credit: boolean;
+  credit_limit: string;
 }
 
 export interface Vehicle {

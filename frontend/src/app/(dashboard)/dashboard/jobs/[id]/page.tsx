@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import * as React from "react";
 
 import {
+  CreditSaleBadge,
   PAYMENT_LABEL,
   STATUS_CLASS,
   STATUS_LABEL,
@@ -110,8 +111,17 @@ function fmtDate(ts: string | null) {
 export default function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { jobDetail, jobDetailLoading, jobDetailError, fetchJobDetail, updateJobStatus, statusUpdating, deleteJob } =
-    useJobsStore();
+  const {
+    jobDetail,
+    jobDetailLoading,
+    jobDetailError,
+    fetchJobDetail,
+    updateJobStatus,
+    statusUpdating,
+    deleteJob,
+    setCreditSale,
+    creditUpdating,
+  } = useJobsStore();
   const { bulkMarkPaid } = useBillingStore();
   const { data: currentUser } = useCurrentUser();
   const canDelete =
@@ -185,6 +195,11 @@ export default function JobDetailPage() {
   const transitions = isDeleted ? [] : TRANSITIONS[job.status] ?? [];
   const canPay = !isDeleted && job.payment_status !== "paid" && job.payment_status !== "refunded";
   const balance = (parseFloat(job.total_amount) - parseFloat(job.amount_paid)).toFixed(2);
+  const isCreditUpdating = !!creditUpdating[job.id];
+  // The backend re-checks the limit; this only hides the button where it can never succeed.
+  const canMarkCredit =
+    canPay && !job.is_credit_sale && job.status !== "cancelled" && !!job.customer?.allow_credit;
+  const canUnmarkCredit = !isDeleted && job.is_credit_sale && !job.invoice_number;
 
   const vehicleDesc = job.vehicle
     ? [job.vehicle.color, job.vehicle.make, job.vehicle.model].filter(Boolean).join(" ") ||
@@ -215,6 +230,7 @@ export default function JobDetailPage() {
               <Badge variant="secondary" className="text-xs">
                 {COLLECTION_LABEL[job.collection_method] ?? job.collection_method}
               </Badge>
+              {job.is_credit_sale && <CreditSaleBadge />}
               {isDeleted && (
                 <Badge variant="destructive" className="text-xs">
                   Deleted
@@ -239,6 +255,27 @@ export default function JobDetailPage() {
                 onClick={() => setPayOpen(true)}
               >
                 Record Payment
+              </Button>
+            )}
+            {canMarkCredit && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-sky-500/60 text-sky-600 hover:bg-sky-500/10 dark:text-sky-400"
+                disabled={isCreditUpdating}
+                onClick={() => setCreditSale(job.id, true)}
+              >
+                {isCreditUpdating ? <Loader2Icon className="size-4 animate-spin" /> : "Mark as Credit"}
+              </Button>
+            )}
+            {canUnmarkCredit && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isCreditUpdating}
+                onClick={() => setCreditSale(job.id, false)}
+              >
+                {isCreditUpdating ? <Loader2Icon className="size-4 animate-spin" /> : "Remove Credit"}
               </Button>
             )}
             {transitions.map((t) => (

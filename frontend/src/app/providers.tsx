@@ -1,6 +1,7 @@
 "use client";
 
 import { ThemeProvider } from "@/components/theme/theme-providers";
+import { AntdThemeProvider } from "@/components/theme/antd-theme-provider";
 import { BranchProvider } from "@/contexts/branch-context";
 import { CurrencyProvider } from "@/contexts/currency-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -17,14 +18,16 @@ export default function Providers({ children }: { children: React.ReactNode }) {
       enableSystem
       disableTransitionOnChange
     >
-      <QueryClientProvider client={queryClient}>
-        <CurrencyProvider>
-          <BranchProvider>
-            {children}
-            <ReactQueryDevtools initialIsOpen={false} />
-          </BranchProvider>
-        </CurrencyProvider>
-      </QueryClientProvider>
+      <AntdThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <CurrencyProvider>
+            <BranchProvider>
+              {children}
+              <ReactQueryDevtools initialIsOpen={false} />
+            </BranchProvider>
+          </CurrencyProvider>
+        </QueryClientProvider>
+      </AntdThemeProvider>
     </ThemeProvider>
   );
 }

@@ -55,7 +55,7 @@ REST_FRAMEWORK = {
         # Read-only mode for expired businesses. Views that override permission_classes must add it themselves.
         'subscriptions.permissions.HasActiveSubscription',
     ),
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'DEFAULT_PAGINATION_CLASS': 'commons.pagination.StandardPagination',
     'PAGE_SIZE': 10,
     'DEFAULT_FILTER_BACKENDS': ['django_filters.rest_framework.DjangoFilterBackend'],
     "EXCEPTION_HANDLER": "drf_standardized_errors.handler.exception_handler"

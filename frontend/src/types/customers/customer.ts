@@ -26,6 +26,7 @@ export interface VehicleListParams {
   vehicle_category?: VehicleCategory;
   customer?: string;
   page?: number;
+  page_size?: number;
 }
 
 export interface VehicleAllParams {

@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import type { Customer, UpdateCustomerPayload } from "@/types/customers/customer";
 
 interface CustomerCreditCardProps {
@@ -45,9 +46,18 @@ export function CustomerCreditCard({ customer, canManage, onSave }: CustomerCred
     }
   }
 
+  const balance = Number(customer.credit_balance ?? 0);
+  const savedLimit = Number(customer.credit_limit || 0);
+  const usedPct = savedLimit > 0 ? Math.min((balance / savedLimit) * 100, 100) : 0;
+  const available = Math.max(savedLimit - balance, 0);
+
   return (
-    <form onSubmit={handleSave} className="rounded-xl border border-border p-5 space-y-4">
-      <div className="flex items-center justify-between">
+    <form
+      onSubmit={handleSave}
+      className="rounded-xl border border-border p-4 md:p-5 grid gap-4 md:grid-cols-12 md:items-center"
+    >
+      {/* Status */}
+      <div className="md:col-span-3 flex items-center justify-between gap-3 md:flex-col md:items-start">
         <div className="flex items-center gap-2">
           <CreditCardIcon className="size-4 text-muted-foreground" />
           <p className="text-sm font-medium text-muted-foreground">Credit</p>
@@ -70,16 +80,32 @@ export function CustomerCreditCard({ customer, canManage, onSave }: CustomerCred
         )}
       </div>
 
-      {customer.allow_credit && customer.credit_balance !== null && (
-        <p className="text-sm">
-          Outstanding:{" "}
-          <span className="font-medium">KES {Number(customer.credit_balance).toLocaleString()}</span>
-          <span className="text-muted-foreground"> of {Number(customer.credit_limit).toLocaleString()}</span>
-        </p>
-      )}
+      {/* Stats */}
+      <div className="md:col-span-5">
+        {customer.allow_credit ? (
+          <div className="space-y-2">
+            <div className="grid grid-cols-3 gap-3">
+              <Stat label="Outstanding" value={`KES ${balance.toLocaleString()}`} strong />
+              <Stat label="Limit" value={`KES ${savedLimit.toLocaleString()}`} />
+              <Stat label="Available" value={`KES ${available.toLocaleString()}`} />
+            </div>
+            {savedLimit > 0 && (
+              <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden" aria-hidden>
+                <div
+                  className={cn("h-full rounded-full", usedPct >= 90 ? "bg-destructive" : "bg-primary")}
+                  style={{ width: `${usedPct}%` }}
+                />
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">This customer can&apos;t buy on credit.</p>
+        )}
+      </div>
 
-      {canManage ? (
-        <>
+      {/* Limit control */}
+      <div className="md:col-span-4">
+        {canManage ? (
           <div className="space-y-1.5">
             <Label htmlFor="credit_limit">Credit limit (KES)</Label>
             <div className="flex gap-2">
@@ -99,25 +125,27 @@ export function CustomerCreditCard({ customer, canManage, onSave }: CustomerCred
                 {isSaving ? <Loader2Icon className="animate-spin" /> : "Save"}
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Credit sales are blocked when they would push unpaid credit over this amount.
-            </p>
+            {error ? (
+              <p className="text-xs text-destructive">{error}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Credit sales are blocked when they would push unpaid credit over this amount.
+              </p>
+            )}
           </div>
-
-          {error && <p className="text-sm text-destructive">{error}</p>}
-        </>
-      ) : (
-        <div className="text-sm">
-          {customer.allow_credit ? (
-            <p>
-              Credit limit: <span className="font-medium">KES {customer.credit_limit}</span>
-            </p>
-          ) : (
-            <p className="text-muted-foreground">This customer can&apos;t buy on credit.</p>
-          )}
-          <p className="text-xs text-muted-foreground mt-1">Only owners and managers can change credit settings.</p>
-        </div>
-      )}
+        ) : (
+          <p className="text-xs text-muted-foreground">Only owners and managers can change credit settings.</p>
+        )}
+      </div>
     </form>
+  );
+}
+
+function Stat({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className={cn("text-sm md:text-base truncate", strong ? "font-semibold" : "font-medium")}>{value}</p>
+    </div>
   );
 }

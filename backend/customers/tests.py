@@ -157,3 +157,30 @@ class CustomerCreditSettingsTests(APITestCase):
         self.client.force_authenticate(self.users[UserRole.OWNER])
         phones = [c["phone"] for c in self.client.get(f"{CUSTOMERS_URL}all/?allow_credit=true").json()]
         self.assertEqual(phones, ["0722"])
+
+
+class ListPageSizeTests(APITestCase):
+    def setUp(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.business = Business.objects.create(name="P")
+        self.branch = Branch.objects.create(business=self.business, name="P1", code="P1")
+        self.user = User.objects.create_user(
+            "p@p.com", "pw", business=self.business, branch=self.branch, phone_number="700000009"
+        )
+        Customer.objects.bulk_create(
+            Customer(business=self.business, branch=self.branch, phone=f"07{i:08d}") for i in range(105)
+        )
+        self.client.force_authenticate(self.user)
+
+    def test_default_page_size_is_10(self):
+        response = self.client.get(CUSTOMERS_URL)
+        self.assertEqual(response.json()["count"], 105)
+        self.assertEqual(len(response.json()["results"]), 10)
+
+    def test_client_page_size_is_respected(self):
+        response = self.client.get(CUSTOMERS_URL, {"page_size": 50, "page": 3})
+        self.assertEqual(len(response.json()["results"]), 5)
+
+    def test_page_size_is_capped_at_100(self):
+        response = self.client.get(CUSTOMERS_URL, {"page_size": 1000})
+        self.assertEqual(len(response.json()["results"]), 100)
