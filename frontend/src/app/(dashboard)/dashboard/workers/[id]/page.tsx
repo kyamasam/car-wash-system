@@ -3,12 +3,24 @@
 import * as React from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeftIcon, Loader2Icon, Trash2Icon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  BadgePercentIcon,
+  CoinsIcon,
+  CalendarIcon,
+  ClockIcon,
+  PencilIcon,
+  PhoneIcon,
+  Trash2Icon,
+  UserPlusIcon,
+} from "lucide-react";
 
 import { useWorkersStore } from "@/stores/workers-store";
+import { useCommissionSummary } from "@/hooks/billing/use-commissions";
+import { CommissionEntriesTable, formatMoney } from "@/components/billing/commission-entries-table";
+import { EditWorkerDialog } from "@/components/workers/edit-worker-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -23,66 +35,37 @@ import {
 import type { UpdateWorkerPayload } from "@/types/workers/worker";
 import { PageHeader } from "@/components/layout/page-header";
 
+function WorkerDetailSkeleton() {
+  return (
+    <div className="flex flex-col gap-3 md:gap-6 md:p-6">
+      <Skeleton className="h-8 w-48" />
+      <div className="grid grid-cols-12 gap-3 md:gap-6">
+        <Skeleton className="col-span-12 lg:col-span-4 h-32 rounded-xl" />
+        <Skeleton className="col-span-12 lg:col-span-8 h-32 rounded-xl" />
+        <Skeleton className="col-span-12 h-64 rounded-xl" />
+      </div>
+    </div>
+  );
+}
+
 export default function WorkerDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
 
-  const {
-    currentWorker,
-    currentWorkerLoading,
-    currentWorkerError,
-    fetchWorkerById,
-    updateWorker,
-    deleteWorker,
-  } = useWorkersStore();
+  const { currentWorker, currentWorkerLoading, currentWorkerError, fetchWorkerById, updateWorker, deleteWorker } =
+    useWorkersStore();
 
-  const [form, setForm] = React.useState({
-    name: "",
-    phone: "",
-    is_commission_eligible: true,
-    joined_at: "",
-  });
-  const [isSaving, setIsSaving] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
-  const [dirty, setDirty] = React.useState(false);
+  const [editOpen, setEditOpen] = React.useState(false);
 
   React.useEffect(() => {
     fetchWorkerById(id);
   }, [id]);
 
-  React.useEffect(() => {
-    if (currentWorker) {
-      setForm({
-        name: currentWorker.name,
-        phone: currentWorker.phone ?? "",
-        is_commission_eligible: currentWorker.is_commission_eligible,
-        joined_at: currentWorker.joined_at ?? "",
-      });
-      setDirty(false);
-    }
-  }, [currentWorker]);
-
-  function handleChange(field: string, value: string | boolean) {
-    setForm((f) => ({ ...f, [field]: value }));
-    setDirty(true);
-  }
-
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    setIsSaving(true);
-    try {
-      const payload: UpdateWorkerPayload = {
-        name: form.name,
-        phone: form.phone || null,
-        is_commission_eligible: form.is_commission_eligible,
-        joined_at: form.joined_at || null,
-      };
-      await updateWorker(id, payload);
-      setDirty(false);
-    } finally {
-      setIsSaving(false);
-    }
+  async function handleSave(payload: UpdateWorkerPayload) {
+    const updated = await updateWorker(id, payload);
+    useWorkersStore.setState({ currentWorker: updated });
   }
 
   async function handleDelete() {
@@ -95,17 +78,9 @@ export default function WorkerDetailPage() {
     }
   }
 
-  if (currentWorkerLoading) {
-    return (
-      <div className="flex flex-col gap-3 md:gap-6 md:p-6 max-w-2xl">
-        <Skeleton className="h-8 w-48" />
-        <div className="space-y-4">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-10 w-full" />
-          ))}
-        </div>
-      </div>
-    );
+  // The store can still hold the previously viewed worker until this one loads.
+  if (currentWorkerLoading || (currentWorker && currentWorker.id !== id && !currentWorkerError)) {
+    return <WorkerDetailSkeleton />;
   }
 
   if (currentWorkerError || !currentWorker) {
@@ -117,103 +92,81 @@ export default function WorkerDetailPage() {
             Back to Workers
           </Button>
         </Link>
-        <p className="text-sm text-destructive">
-          {currentWorkerError ?? "Worker not found."}
-        </p>
+        <p className="text-sm text-destructive">{currentWorkerError ?? "Worker not found."}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3 md:gap-6 md:p-6 max-w-2xl">
+    <div className="flex flex-col gap-3 md:gap-6 md:p-6">
       <PageHeader
         back="/dashboard/workers"
         title={currentWorker.name}
         actions={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-destructive hover:text-destructive hover:bg-destructive/10"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2Icon className="size-4" />
-            Delete
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
+              <PencilIcon className="size-4" />
+              <span className="max-sm:sr-only">Edit worker</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:text-destructive hover:bg-destructive/10"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2Icon className="size-4" />
+              <span className="max-sm:sr-only">Delete worker</span>
+            </Button>
+          </>
         }
       />
 
-      {/* Edit form */}
-      <form onSubmit={handleSave} className="space-y-5">
-        <div className="rounded-xl border border-border p-5 space-y-4">
-          <p className="text-sm font-medium text-muted-foreground">Basic information</p>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="name">
-                Name <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="name"
-                placeholder="Worker's full name"
-                value={form.name}
-                onChange={(e) => handleChange("name", e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="phone">Phone</Label>
-              <Input
-                id="phone"
-                placeholder="e.g. 0712345678"
-                value={form.phone}
-                onChange={(e) => handleChange("phone", e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="joined-at">Joined Date</Label>
-              <Input
-                id="joined-at"
-                type="date"
-                value={form.joined_at}
-                onChange={(e) => handleChange("joined_at", e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 pt-1">
-            <input
-              type="checkbox"
-              id="commission"
-              checked={form.is_commission_eligible}
-              onChange={(e) => handleChange("is_commission_eligible", e.target.checked)}
-              className="accent-primary w-4 h-4"
-            />
-            <Label htmlFor="commission" className="cursor-pointer">
-              Eligible for commission
-            </Label>
-          </div>
+      <div className="grid grid-cols-12 gap-3 md:gap-6">
+        {/* Basic details (read-only; edited via the dialog) */}
+        <div className="col-span-12 lg:col-span-4 rounded-xl border border-border p-4 md:p-5 min-w-0">
+          <p className="text-sm font-medium text-muted-foreground mb-3">Details</p>
+          <dl className="space-y-2 text-sm">
+            <DetailRow icon={PhoneIcon} label="Phone">
+              {currentWorker.phone ? (
+                <span className="font-medium">{currentWorker.phone}</span>
+              ) : (
+                <span className="text-muted-foreground/50">—</span>
+              )}
+            </DetailRow>
+            <DetailRow icon={BadgePercentIcon} label="Commission">
+              {currentWorker.is_commission_eligible ? (
+                <Badge variant="default" className="text-xs">Commission eligible</Badge>
+              ) : (
+                <Badge variant="secondary" className="text-xs">Not commission eligible</Badge>
+              )}
+            </DetailRow>
+            <DetailRow icon={UserPlusIcon} label="Joined">
+              {currentWorker.joined_at ? (
+                <span className="text-muted-foreground">
+                  Joined {new Date(currentWorker.joined_at + "T00:00:00").toLocaleDateString()}
+                </span>
+              ) : (
+                <span className="text-muted-foreground/50">—</span>
+              )}
+            </DetailRow>
+            <DetailRow icon={CalendarIcon} label="Added">
+              <span className="text-muted-foreground">
+                Added {new Date(currentWorker.created_at).toLocaleDateString()}
+              </span>
+            </DetailRow>
+          </dl>
         </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <p className="text-xs text-muted-foreground">
-            Added {new Date(currentWorker.created_at).toLocaleDateString()}
-          </p>
-          <Button type="submit" disabled={!dirty || isSaving || !form.name.trim()}>
-            {isSaving ? (
-              <>
-                <Loader2Icon className="animate-spin" />
-                Saving...
-              </>
-            ) : (
-              "Save Changes"
-            )}
-          </Button>
+        <div className="col-span-12 lg:col-span-8 min-w-0">
+          <WorkerCommissionSummary workerId={id} />
         </div>
-      </form>
+
+        <div className="col-span-12 min-w-0">
+          <CommissionEntriesTable workerId={id} />
+        </div>
+      </div>
+
+      <EditWorkerDialog worker={currentWorker} open={editOpen} onOpenChange={setEditOpen} onSave={handleSave} />
 
       {/* Delete confirmation */}
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
@@ -236,6 +189,85 @@ export default function WorkerDetailPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+/** Lifetime pending vs paid commission for one worker; refreshes when entries are marked paid. */
+function WorkerCommissionSummary({ workerId }: { workerId: string }) {
+  const pending = useCommissionSummary({ worker: workerId, status: "pending" });
+  const paid = useCommissionSummary({ worker: workerId, status: "paid" });
+
+  const pendingAmount = Number(pending.data?.total_amount ?? 0);
+  const paidAmount = Number(paid.data?.total_amount ?? 0);
+  const loading = !pending.data || !paid.data;
+
+  const stats = [
+    {
+      icon: ClockIcon,
+      label: "Owed (pending)",
+      value: pendingAmount,
+      count: pending.data?.count ?? 0,
+      highlight: pendingAmount > 0,
+    },
+    { icon: BadgePercentIcon, label: "Paid out", value: paidAmount, count: paid.data?.count ?? 0 },
+    {
+      icon: CoinsIcon,
+      label: "Total earned",
+      value: pendingAmount + paidAmount,
+      count: (pending.data?.count ?? 0) + (paid.data?.count ?? 0),
+    },
+  ];
+
+  return (
+    <div className="rounded-xl border border-border p-4 md:p-5 h-full">
+      <p className="text-sm font-medium text-muted-foreground mb-3">Commission</p>
+      {pending.error || paid.error ? (
+        <p className="text-sm text-destructive">Failed to load commission totals.</p>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {stats.map(({ icon: Icon, label, value, count, highlight }) => (
+            <div key={label} className="rounded-lg bg-muted/40 p-3 flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                <Icon className="size-4 text-primary" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">{label}</p>
+                {loading ? (
+                  <Skeleton className="h-6 w-20 mt-1" />
+                ) : (
+                  <>
+                    <p className={highlight ? "text-lg font-semibold tabular-nums text-primary" : "text-lg font-semibold tabular-nums"}>
+                      KES {formatMoney(value)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {count} {count === 1 ? "entry" : "entries"}
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DetailRow({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-2 min-w-0">
+      <Icon className="size-4 mt-0.5 shrink-0 text-muted-foreground" />
+      <dt className="sr-only">{label}</dt>
+      <dd className="min-w-0 truncate">{children}</dd>
     </div>
   );
 }
