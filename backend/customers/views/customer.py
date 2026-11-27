@@ -27,7 +27,7 @@ class CustomerViewSet(CustomerBranchScopedMixin, ModelViewSet):
     search_fields = ["name", "phone", "email"]
 
     def perform_create(self, serializer):
-        serializer.save(branch=self.request.user.branch)
+        serializer.save(branch=self.request.user.branch, business_id=self.request.user.business_id)
 
     @extend_schema(
         tags=["customers"],
@@ -59,7 +59,7 @@ class VehicleViewSet(CustomerBranchScopedMixin, ModelViewSet):
     search_fields = ["plate_number", "make", "model", "color"]
 
     def perform_create(self, serializer):
-        serializer.save(branch=self.request.user.branch)
+        serializer.save(branch=self.request.user.branch, business_id=self.request.user.business_id)
 
     @extend_schema(
         tags=["customers"],

@@ -40,6 +40,8 @@ export const ManualForm = ({
     login({
       email: form.email,
       password: form.password,
+    }).catch(() => {
+      // Error is surfaced via the mutation's isError/error state
     });
   };
 

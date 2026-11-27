@@ -9,8 +9,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BranchSwitcher } from "./branch-switcher";
 import { CurrencySwitcher } from "./currency-switcher";
-import { UserMenu } from "./user-menu";
 import { AppLogoMark } from "./sidebar-brand";
+import { UserMenu } from "./user-menu";
 
 export const TopNavigation = () => {
   const [scrolled, setScrolled] = useState(false);
@@ -75,12 +75,13 @@ export const TopNavigation = () => {
               </>
             ) : (
               <>
-                <Button asChild variant="ghost" size="sm">
+                <Button asChild size="sm">
                   <Link href="/register">Register</Link>
                 </Button>
-                <Button className="cursor-pointer" size="sm" variant="outline" onClick={() => setShowLogin(true)}>
-                  Login
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/login">Login</Link>
                 </Button>
+
               </>
             )}
             <CurrencySwitcher />

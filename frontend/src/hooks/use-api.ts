@@ -277,7 +277,13 @@ axiosInstance.interceptors.response.use(
       useSubscriptionUiStore.getState().notifyExpired();
     }
 
-    if (status === 401) {
+    // A 401 from a login endpoint means bad credentials, not an expired
+    // session — let the form show the error instead of redirecting.
+    const isLoginRequest = ["/users/token/", "/users/auth/google/"].some(
+      (path) => error.config?.url?.includes(path),
+    );
+
+    if (status === 401 && !isLoginRequest) {
       localStorage.removeItem("authToken");
       if (window.location.pathname !== "/") {
         window.location.href = "/";

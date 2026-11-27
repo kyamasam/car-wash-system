@@ -56,7 +56,7 @@ class CustomerBranchScopedMixin:
     A record belongs to a branch if it was created there or has a job there.
     - Superusers see everything.
     - Users with a branch see records created at or serviced by that branch.
-    - Users without a branch (business-level) see records for all branches in their business.
+    - Users without a branch (business-level) see every record of their business.
     """
 
     def get_queryset(self):
@@ -66,6 +66,4 @@ class CustomerBranchScopedMixin:
             return qs
         if user.branch_id:
             return qs.filter(Q(branch=user.branch_id) | Q(jobs__branch=user.branch_id)).distinct()
-        return qs.filter(
-            Q(branch__business=user.business_id) | Q(jobs__branch__business=user.business_id)
-        ).distinct()
+        return qs.filter(business=user.business_id)

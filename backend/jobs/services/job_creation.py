@@ -9,10 +9,10 @@ from services.models import ServicePrice
 
 
 def resolve_customer(customer_id=None, customer_data=None, branch=None):
-    """Return existing or newly created Customer, or None if neither provided."""
+    """Return existing or newly created Customer of the branch's business, or None if neither provided."""
     if customer_id:
         try:
-            return Customer.objects.get(id=customer_id)
+            return Customer.objects.get(id=customer_id, business_id=branch.business_id)
         except Customer.DoesNotExist:
             raise ValidationError({"customer_id": "Customer not found."})
 
@@ -21,6 +21,7 @@ def resolve_customer(customer_id=None, customer_data=None, branch=None):
         if not phone:
             raise ValidationError({"customer": "phone is required when creating a customer."})
         customer, _ = Customer.objects.get_or_create(
+            business_id=branch.business_id,
             phone=phone,
             defaults={
                 "name": customer_data.get("name"),
@@ -34,10 +35,10 @@ def resolve_customer(customer_id=None, customer_data=None, branch=None):
 
 
 def resolve_vehicle(vehicle_id=None, vehicle_data=None, customer=None, branch=None):
-    """Return existing or newly created Vehicle, or None if not provided."""
+    """Return existing or newly created Vehicle of the branch's business, or None if not provided."""
     if vehicle_id:
         try:
-            vehicle = Vehicle.objects.get(id=vehicle_id)
+            vehicle = Vehicle.objects.get(id=vehicle_id, business_id=branch.business_id)
         except Vehicle.DoesNotExist:
             raise ValidationError({"vehicle_id": "Vehicle not found."})
         if customer and vehicle.customer_id is None:
@@ -53,6 +54,7 @@ def resolve_vehicle(vehicle_id=None, vehicle_data=None, customer=None, branch=No
         raise ValidationError({"vehicle": "plate_number is required."})
 
     vehicle, _ = Vehicle.objects.get_or_create(
+        business_id=branch.business_id,
         plate_number=plate_number,
         defaults={
             "vehicle_category": vehicle_data.get("vehicle_category"),
