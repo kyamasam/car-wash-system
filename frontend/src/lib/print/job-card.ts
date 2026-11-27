@@ -7,7 +7,7 @@ export const DEFAULT_RECEIPT_FOOTER = "Thank you for your business.";
 export const DEFAULT_JOB_CARD_FOOTER = "Present this card when collecting.";
 
 /** Vendor branding printed on every receipt and job card; not configurable. */
-const SYSTEM_BRANDING = [
+export const SYSTEM_BRANDING = [
   "Carwash System By : Samfast Software",
   "Tel: 0716651687",
   "Get your own at biz.fastduka.co.ke",
@@ -48,7 +48,7 @@ const COLLECTION_LABEL: Record<string, string> = {
   delivery: "Delivery",
 };
 
-function escapeHtml(value: unknown): string {
+export function escapeHtml(value: unknown): string {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -57,11 +57,11 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-function money(value: string | number, currency?: string | null): string {
+export function money(value: string | number, currency?: string | null): string {
   return `${currency || "KES"} ${Number(value).toLocaleString()}`;
 }
 
-function qty(value: string): string {
+export function qty(value: string): string {
   return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 

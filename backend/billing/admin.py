@@ -1,6 +1,6 @@
 from django.contrib import admin
 from commons.admin_filters import business_filter, branch_filter
-from billing.models import Payment, CommissionPayout, CommissionEntry, Expense, ExpenseCategory
+from billing.models import Payment, CommissionPayout, CommissionEntry, Expense, ExpenseCategory, Invoice
 
 
 @admin.register(Payment)
@@ -41,3 +41,12 @@ class ExpenseAdmin(admin.ModelAdmin):
     list_select_related = ("category", "branch")
     search_fields = ("name", "category__name", "description")
     autocomplete_fields = ("category",)
+
+
+@admin.register(Invoice)
+class InvoiceAdmin(admin.ModelAdmin):
+    list_display = ("invoice_number", "customer", "issued_at", "due_date", "branch", "deleted_at")
+    list_filter = (business_filter(), branch_filter())
+    list_select_related = ("customer", "branch")
+    search_fields = ("invoice_number", "customer__name", "customer__phone")
+    raw_id_fields = ("customer", "jobs")

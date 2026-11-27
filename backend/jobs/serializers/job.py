@@ -11,7 +11,7 @@ from customers.models import Customer
 from customers.serializers import CustomerSerializer, VehicleSerializer
 from customers.services.credit import ensure_credit_available
 from jobs.constants import CollectionMethod, PaymentStatus
-from jobs.models import Job, JobItem
+from jobs.models import Job, JobItem, JobPhoto
 from jobs.services.job_creation import build_job_items, resolve_customer, resolve_vehicle
 from services.constants import PricingUnit
 from services.models import Service, ServicePrice
@@ -32,19 +32,81 @@ class JobItemSerializer(serializers.ModelSerializer):
         fields = "__all__"
 
 
+MAX_PHOTO_SIZE = 10 * 1024 * 1024  # 10 MB
+MAX_PHOTOS_PER_JOB = 20
+
+
+class JobPhotoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = JobPhoto
+        fields = ["id", "job", "image", "caption", "uploaded_by", "created_at"]
+        read_only_fields = ["job", "image", "uploaded_by", "created_at"]
+
+
+class JobPhotoUploadSerializer(serializers.Serializer):
+    """Uploads one or more photos to a job in a single multipart request."""
+
+    job = serializers.PrimaryKeyRelatedField(queryset=Job.objects.filter(deleted_at__isnull=True))
+    images = serializers.ListField(child=serializers.ImageField(), min_length=1, max_length=MAX_PHOTOS_PER_JOB)
+    caption = serializers.CharField(max_length=255, required=False, allow_null=True, allow_blank=True)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The view narrows this to jobs the user can see in their branch/business.
+        job_queryset = self.context.get("job_queryset")
+        if job_queryset is not None:
+            self.fields["job"].queryset = job_queryset
+
+    def validate_images(self, images):
+        for image in images:
+            if image.size > MAX_PHOTO_SIZE:
+                raise serializers.ValidationError(f"{image.name} is larger than 10 MB.")
+        return images
+
+    def validate(self, attrs):
+        existing = attrs["job"].photos.count()
+        if existing + len(attrs["images"]) > MAX_PHOTOS_PER_JOB:
+            raise serializers.ValidationError(
+                {"images": f"A sale can have at most {MAX_PHOTOS_PER_JOB} photos ({existing} already attached)."}
+            )
+        return attrs
+
+    def create(self, validated_data):
+        user = self.context["request"].user
+        return [
+            JobPhoto.objects.create(
+                job=validated_data["job"],
+                image=image,
+                caption=validated_data.get("caption") or None,
+                uploaded_by=user,
+            )
+            for image in validated_data["images"]
+        ]
+
+
 class JobSerializer(serializers.ModelSerializer):
     items = JobItemSerializer(many=True, read_only=True)
+    photos = JobPhotoSerializer(many=True, read_only=True)
     customer = CustomerSerializer(read_only=True)
     vehicle = VehicleSerializer(read_only=True)
     worker = WorkerSerializer(read_only=True)
     payments = PaymentSerializer(many=True, read_only=True)
     commission_entries = CommissionEntrySerializer(many=True, read_only=True)
     deleted_by_name = serializers.SerializerMethodField()
+    invoice_number = serializers.SerializerMethodField()
 
     class Meta:
         model = Job
         fields = "__all__"
         read_only_fields = ("job_number", "deleted_at", "deleted_by", "is_active", "is_credit_sale")
+
+    def get_invoice_number(self, obj) -> str | None:
+        """Number of the active (not voided) invoice this sale is billed on, if any."""
+        invoices = getattr(obj, "active_invoices", None)
+        if invoices is None:
+            invoices = obj.invoices.filter(deleted_at__isnull=True)
+        invoice = next(iter(invoices), None)
+        return invoice.invoice_number if invoice else None
 
     def get_deleted_by_name(self, obj) -> str | None:
         user = obj.deleted_by
@@ -52,6 +114,10 @@ class JobSerializer(serializers.ModelSerializer):
             return None
         parts = [p for p in (user.first_name, user.last_name) if p and p.strip() and p != "None"]
         return " ".join(parts) or user.email or user.username
+
+
+class JobCreditSerializer(serializers.Serializer):
+    is_credit_sale = serializers.BooleanField()
 
 
 # ---------------------------------------------------------------------------

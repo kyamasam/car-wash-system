@@ -10,6 +10,7 @@ import { useVehiclesStore } from "@/stores/vehicles-store";
 import { AddVehicleDialog } from "@/components/jobs/add-vehicle-dialog";
 import { CustomerCreditCard } from "@/components/customers/customer-credit-card";
 import { CustomerSalesList } from "@/components/customers/customer-sales-list";
+import { CustomerInvoicesList } from "@/components/customers/customer-invoices-list";
 import { useCurrentUser } from "@/hooks/auth/use-current-user";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -325,6 +326,7 @@ export default function CustomerDetailPage() {
 
         <div className="flex flex-col gap-3 md:gap-6 min-w-0">
           <CustomerSalesList customerId={id} />
+          <CustomerInvoicesList customerId={id} />
 
           {/* Vehicles */}
           <div className="rounded-xl border border-border overflow-hidden">

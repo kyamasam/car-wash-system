@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ReceiptIcon } from "lucide-react";
+import { FileTextIcon, ReceiptIcon, XIcon } from "lucide-react";
 
 import { useApiQuery } from "@/hooks/use-api";
 import { CreditSaleBadge, PAYMENT_LABEL } from "@/components/jobs/job-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { CreateInvoiceDialog } from "@/components/customers/create-invoice-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
@@ -16,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { JobListParams, JobListResponse, PaymentStatus } from "@/types/jobs/job";
+import type { Job, JobListParams, JobListResponse, PaymentStatus } from "@/types/jobs/job";
 
 const PAGE_SIZE = 10;
 
@@ -28,6 +30,9 @@ const PAYMENT_VARIANT: Record<PaymentStatus, React.ComponentProps<typeof Badge>[
 };
 
 type SaleType = "" | "credit" | "non_credit";
+
+/** Credit sales that are still open and not yet billed on an active invoice. */
+const isInvoiceable = (job: Job) => job.is_credit_sale && job.status !== "cancelled" && !job.invoice_number;
 
 const buildQuery = (params: object): string => {
   const qs = new URLSearchParams();
@@ -41,6 +46,9 @@ export function CustomerSalesList({ customerId }: { customerId: string }) {
   const [saleType, setSaleType] = React.useState<SaleType>("");
   const [paymentStatus, setPaymentStatus] = React.useState<PaymentStatus | "">("");
   const [page, setPage] = React.useState(1);
+  // Kept across pages and filters so sales can be picked from anywhere in the list.
+  const [selected, setSelected] = React.useState<Map<string, Job>>(new Map());
+  const [invoiceOpen, setInvoiceOpen] = React.useState(false);
 
   const params: JobListParams = {
     customer: customerId,
@@ -56,6 +64,33 @@ export function CustomerSalesList({ customerId }: { customerId: string }) {
   const sales = data?.results ?? [];
   const totalCount = data?.count ?? 0;
   const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+
+  const selectable = sales.filter(isInvoiceable);
+  const allOnPageSelected = selectable.length > 0 && selectable.every((j) => selected.has(j.id));
+  const someOnPageSelected = selectable.some((j) => selected.has(j.id));
+  const selectedJobs = [...selected.values()];
+  const selectedTotal = selectedJobs.reduce((sum, j) => sum + Number(j.total_amount), 0);
+  const selectedBalance = selectedJobs.reduce((sum, j) => sum + Number(j.total_amount) - Number(j.amount_paid), 0);
+
+  function toggle(job: Job, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (checked) next.set(job.id, job);
+      else next.delete(job.id);
+      return next;
+    });
+  }
+
+  function togglePage(checked: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      for (const job of selectable) {
+        if (checked) next.set(job.id, job);
+        else next.delete(job.id);
+      }
+      return next;
+    });
+  }
 
   function changeFilter<T>(setter: (v: T) => void) {
     return (value: T) => {
@@ -101,6 +136,27 @@ export function CustomerSalesList({ customerId }: { customerId: string }) {
         </div>
       </div>
 
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 border-b border-border bg-primary/5 text-sm">
+          <span>
+            <span className="font-medium">{selected.size} selected</span>
+            <span className="text-muted-foreground">
+              {" "}· KES {selectedTotal.toLocaleString()} · balance KES {Math.max(selectedBalance, 0).toLocaleString()}
+            </span>
+          </span>
+          <div className="flex gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
+              <XIcon />
+              Clear
+            </Button>
+            <Button size="sm" onClick={() => setInvoiceOpen(true)}>
+              <FileTextIcon />
+              Create invoice
+            </Button>
+          </div>
+        </div>
+      )}
+
       {isLoading ? (
         <div className="p-4 space-y-3">
           {Array.from({ length: 3 }).map((_, i) => (
@@ -120,6 +176,15 @@ export function CustomerSalesList({ customerId }: { customerId: string }) {
         <table className={`w-full text-sm ${isFetching ? "opacity-60" : ""}`}>
           <thead className="bg-muted/20">
             <tr>
+              <th className="w-10 pl-4 py-3">
+                {selectable.length > 0 && (
+                  <Checkbox
+                    aria-label="Select credit sales on this page"
+                    checked={allOnPageSelected ? true : someOnPageSelected ? "indeterminate" : false}
+                    onCheckedChange={(c) => togglePage(c === true)}
+                  />
+                )}
+              </th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Job</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden sm:table-cell">Date</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden md:table-cell">Vehicle</th>
@@ -131,6 +196,15 @@ export function CustomerSalesList({ customerId }: { customerId: string }) {
           <tbody className="divide-y divide-border">
             {sales.map((job) => (
               <tr key={job.id} className="hover:bg-muted/20 transition-colors">
+                <td className="pl-4 py-3">
+                  {isInvoiceable(job) && (
+                    <Checkbox
+                      aria-label={`Select ${job.job_number}`}
+                      checked={selected.has(job.id)}
+                      onCheckedChange={(c) => toggle(job, c === true)}
+                    />
+                  )}
+                </td>
                 <td className="px-4 py-3">
                   <Link href={`/dashboard/jobs/${job.id}`} className="font-mono font-medium hover:underline">
                     {job.job_number}
@@ -139,6 +213,11 @@ export function CustomerSalesList({ customerId }: { customerId: string }) {
                     <span className="ml-2">
                       <CreditSaleBadge />
                     </span>
+                  )}
+                  {job.invoice_number && (
+                    <Badge variant="secondary" className="ml-2 font-mono text-xs">
+                      {job.invoice_number}
+                    </Badge>
                   )}
                 </td>
                 <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">
@@ -182,6 +261,14 @@ export function CustomerSalesList({ customerId }: { customerId: string }) {
           </div>
         </div>
       )}
+
+      <CreateInvoiceDialog
+        open={invoiceOpen}
+        onOpenChange={setInvoiceOpen}
+        customerId={customerId}
+        jobs={selectedJobs}
+        onCreated={() => setSelected(new Map())}
+      />
     </div>
   );
 }

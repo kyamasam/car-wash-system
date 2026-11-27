@@ -1,12 +1,18 @@
 from django.contrib import admin
 from commons.admin_filters import business_filter, branch_filter
-from jobs.models import Job, JobItem
+from jobs.models import Job, JobItem, JobPhoto
 
 
 class JobItemInline(admin.TabularInline):
     model = JobItem
     extra = 0
     readonly_fields = ("created_at",)
+
+
+class JobPhotoInline(admin.TabularInline):
+    model = JobPhoto
+    extra = 0
+    readonly_fields = ("uploaded_by", "created_at")
 
 
 @admin.register(Job)
@@ -16,7 +22,7 @@ class JobAdmin(admin.ModelAdmin):
     list_select_related = ("branch",)
     search_fields = ("job_number", "customer__phone", "vehicle__plate_number")
     readonly_fields = ("job_number", "created_at", "updated_at")
-    inlines = [JobItemInline]
+    inlines = [JobItemInline, JobPhotoInline]
 
 
 @admin.register(JobItem)

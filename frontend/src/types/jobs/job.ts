@@ -99,6 +99,15 @@ export interface JobItem {
   created_at: string;
 }
 
+export interface JobPhoto {
+  id: string;
+  job: string;
+  image: string;
+  caption: string | null;
+  uploaded_by: string | null;
+  created_at: string;
+}
+
 export interface Job {
   id: string;
   job_number: string;
@@ -119,6 +128,8 @@ export interface Job {
   total_amount: string;
   amount_paid: string;
   is_credit_sale: boolean;
+  /** Active invoice this sale is billed on, if any. */
+  invoice_number: string | null;
   cancel_reason: string | null;
   notes: string | null;
   is_active: boolean;
@@ -131,6 +142,7 @@ export interface Job {
   collected_at: string | null;
   cancelled_at: string | null;
   items: JobItem[];
+  photos: JobPhoto[];
   created_at: string;
   updated_at: string;
 }

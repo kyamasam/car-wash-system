@@ -34,6 +34,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 
 import { AddWorkerButton } from "@/components/jobs/add-worker-dialog";
+import { PendingPhotoPicker } from "@/components/jobs/job-photos";
+import { uploadJobPhotos } from "@/hooks/jobs/job-photos";
 import { ServicePriceModal } from "@/components/jobs/service-price-modal";
 import type { ServiceLineItem } from "@/components/jobs/service-items-list";
 
@@ -89,6 +91,8 @@ export function CreateJobForm() {
   const [notes, setNotes] = React.useState("");
   const [discount, setDiscount] = React.useState("");
   const [isCreditSale, setIsCreditSale] = React.useState(false);
+  const [photos, setPhotos] = React.useState<File[]>([]);
+  const [uploadingPhotos, setUploadingPhotos] = React.useState(false);
   const [activeCategory, setActiveCategory] = React.useState<"all" | ServiceCategory>("all");
   const [priceModalService, setPriceModalService] = React.useState<Service | null>(null);
   // Raw text of price inputs while typing, so the field can be cleared without snapping back
@@ -283,12 +287,25 @@ export function CreateJobForm() {
   const { mutate: createJob, isPending } = useApiMutation<Job, CreateJobPayload>({
     method: "POST",
     url: "/jobs/",
-    onSuccess: (job) => {
+    onSuccess: async (job) => {
       if (printCard) {
         queueJobCardPrint(
           job,
           getJobCardOptions(job, { workerName: allWorkers.find((w) => w.id === workerId)?.name }),
         );
+      }
+      if (photos.length > 0) {
+        setUploadingPhotos(true);
+        try {
+          await uploadJobPhotos(job.id, photos);
+        } catch {
+          // The sale is saved; the interceptor toasts the error and photos can
+          // be re-added from the job page.
+          router.push(`/dashboard/jobs/${job.id}`);
+          return;
+        } finally {
+          setUploadingPhotos(false);
+        }
       }
       router.push("/dashboard/jobs");
     },
@@ -343,7 +360,8 @@ export function CreateJobForm() {
     serviceItems.length > 0 &&
     serviceItems.every((item) => item.quantity > 0) &&
     !(isCreditSale && creditExceeded) &&
-    !isPending;
+    !isPending &&
+    !uploadingPhotos;
   const showVehicleSelector = !!customerId || showCreateForm;
   const showSearchResults = !customerId && phoneSearchReady;
 
@@ -924,6 +942,12 @@ export function CreateJobForm() {
                     className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 resize-none dark:bg-input/30"
                   />
                 </div>
+
+                {/* Photos */}
+                <div className="space-y-1.5">
+                  <Label>Photos</Label>
+                  <PendingPhotoPicker files={photos} onChange={setPhotos} disabled={isPending || uploadingPhotos} />
+                </div>
               </div>
             </div>
           </div>
@@ -986,10 +1010,10 @@ export function CreateJobForm() {
               </Link>
               <WriteGuard className="flex-1">
                 <Button type="submit" disabled={!canSubmit} className="flex-1">
-                  {isPending ? (
+                  {isPending || uploadingPhotos ? (
                     <>
                       <Loader2Icon className="animate-spin" />
-                      Creating...
+                      {uploadingPhotos ? "Uploading photos..." : "Creating..."}
                     </>
                   ) : (
                     "Create Job"

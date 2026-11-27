@@ -1,3 +1,3 @@
-from .job import JobSerializer, JobItemSerializer, JobCreateSerializer
+from .job import JobSerializer, JobItemSerializer, JobCreateSerializer, JobCreditSerializer, JobPhotoSerializer, JobPhotoUploadSerializer
 
-__all__ = ["JobSerializer", "JobItemSerializer", "JobCreateSerializer"]
+__all__ = ["JobSerializer", "JobItemSerializer", "JobCreateSerializer", "JobCreditSerializer", "JobPhotoSerializer", "JobPhotoUploadSerializer"]

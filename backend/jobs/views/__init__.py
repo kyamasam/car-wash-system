@@ -1,3 +1,3 @@
-from .job import JobViewSet, JobItemViewSet
+from .job import JobViewSet, JobItemViewSet, JobPhotoViewSet
 
-__all__ = ["JobViewSet", "JobItemViewSet"]
+__all__ = ["JobViewSet", "JobItemViewSet", "JobPhotoViewSet"]

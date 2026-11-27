@@ -10,6 +10,7 @@ import {
   STATUS_CLASS,
   STATUS_LABEL,
 } from "@/components/jobs/job-card";
+import { JobPhotoGallery } from "@/components/jobs/job-photos";
 import { PayJobModal } from "@/components/jobs/pay-job-modal";
 import { PrintJobCardButton, PrintReceiptButton } from "@/components/jobs/print-job-card-button";
 import {
@@ -387,6 +388,14 @@ export default function JobDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Photos */}
+      <JobPhotoGallery
+        jobId={job.id}
+        photos={job.photos ?? []}
+        readOnly={isDeleted}
+        onChanged={() => fetchJobDetail(id)}
+      />
 
       {/* Payments */}
       <div className="rounded-xl border border-border p-5 flex flex-col gap-3">

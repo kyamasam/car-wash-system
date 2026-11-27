@@ -1,3 +1,4 @@
+import os
 import uuid
 from django.conf import settings
 from django.db import models
@@ -87,3 +88,25 @@ class JobItem(models.Model):
 
     def __str__(self):
         return f"{self.job.job_number} — {self.service.name}"
+
+
+def job_photo_upload_path(instance, filename):
+    ext = os.path.splitext(filename)[1].lower() or ".jpg"
+    return f"jobs/photos/{instance.job_id}/{uuid.uuid4().hex}{ext}"
+
+
+class JobPhoto(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name="photos")
+    image = models.ImageField(upload_to=job_photo_upload_path)
+    caption = models.CharField(max_length=255, blank=True, null=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="job_photos"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.job.job_number} — photo"
