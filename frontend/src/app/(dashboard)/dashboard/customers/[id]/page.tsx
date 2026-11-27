@@ -3,12 +3,13 @@
 import * as React from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeftIcon, Loader2Icon, Trash2Icon, PlusIcon, CarIcon } from "lucide-react";
+import { ArrowLeftIcon, Loader2Icon, Trash2Icon, PlusIcon, CarIcon, PencilIcon } from "lucide-react";
 
 import { useCustomersStore } from "@/stores/customers-store";
 import { useVehiclesStore } from "@/stores/vehicles-store";
 import { AddVehicleDialog } from "@/components/jobs/add-vehicle-dialog";
 import { CustomerCreditCard } from "@/components/customers/customer-credit-card";
+import { CustomerSalesList } from "@/components/customers/customer-sales-list";
 import { useCurrentUser } from "@/hooks/auth/use-current-user";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +67,8 @@ export default function CustomerDetailPage() {
   const [isDeleting, setIsDeleting] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [dirty, setDirty] = React.useState(false);
+  // Mobile only: the editor is collapsed behind a summary until "Edit" is tapped.
+  const [editing, setEditing] = React.useState(false);
 
   const [addVehicleOpen, setAddVehicleOpen] = React.useState(false);
   const [vehicleToDelete, setVehicleToDelete] = React.useState<Vehicle | null>(null);
@@ -76,17 +79,25 @@ export default function CustomerDetailPage() {
     fetchVehiclesList({ customer: id });
   }, [id]);
 
-  React.useEffect(() => {
-    if (currentCustomer) {
-      setForm({
-        name: currentCustomer.name ?? "",
-        phone: currentCustomer.phone,
-        email: currentCustomer.email ?? "",
-        notes: currentCustomer.notes ?? "",
-      });
-      setDirty(false);
-    }
+  const resetForm = React.useCallback(() => {
+    if (!currentCustomer) return;
+    setForm({
+      name: currentCustomer.name ?? "",
+      phone: currentCustomer.phone,
+      email: currentCustomer.email ?? "",
+      notes: currentCustomer.notes ?? "",
+    });
+    setDirty(false);
   }, [currentCustomer]);
+
+  React.useEffect(() => {
+    resetForm();
+  }, [resetForm]);
+
+  function handleCancelEdit() {
+    resetForm();
+    setEditing(false);
+  }
 
   function handleChange(field: string, value: string) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -103,8 +114,9 @@ export default function CustomerDetailPage() {
         email: form.email || null,
         notes: form.notes || null,
       };
-      await updateCustomer(id, payload);
-      setDirty(false);
+      const updated = await updateCustomer(id, payload);
+      useCustomersStore.setState({ currentCustomer: updated });
+      setEditing(false);
     } finally {
       setIsSaving(false);
     }
@@ -144,7 +156,7 @@ export default function CustomerDetailPage() {
 
   if (currentCustomerLoading) {
     return (
-      <div className="flex flex-col gap-3 md:gap-6 md:p-6 max-w-2xl">
+      <div className="flex flex-col gap-3 md:gap-6 md:p-6 max-w-6xl">
         <Skeleton className="h-8 w-48" />
         <div className="space-y-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -174,7 +186,7 @@ export default function CustomerDetailPage() {
   const vehicles = vehiclesList?.results ?? [];
 
   return (
-    <div className="flex flex-col gap-3 md:gap-6 md:p-6 max-w-2xl">
+    <div className="flex flex-col gap-3 md:gap-6 md:p-6 max-w-6xl">
       <PageHeader
         back="/dashboard/customers"
         title={currentCustomer.name ?? currentCustomer.phone}
@@ -191,153 +203,202 @@ export default function CustomerDetailPage() {
         }
       />
 
-      {/* Edit form */}
-      <form onSubmit={handleSave} className="space-y-5">
-        <div className="rounded-xl border border-border p-5 space-y-4">
-          <p className="text-sm font-medium text-muted-foreground">Basic information</p>
+      <div className="grid gap-3 md:gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+        <div className="flex flex-col gap-3 md:gap-6 min-w-0">
+          {/* Mobile summary; the editor below replaces it while editing */}
+          {!editing && (
+            <div className="lg:hidden rounded-xl border border-border p-4">
+              <div className="flex items-start justify-between gap-3">
+                <dl className="min-w-0 space-y-1 text-sm">
+                  <div className="flex gap-2">
+                    <dt className="text-muted-foreground w-12 shrink-0">Phone</dt>
+                    <dd className="font-medium truncate">{currentCustomer.phone}</dd>
+                  </div>
+                  {currentCustomer.email && (
+                    <div className="flex gap-2">
+                      <dt className="text-muted-foreground w-12 shrink-0">Email</dt>
+                      <dd className="truncate">{currentCustomer.email}</dd>
+                    </div>
+                  )}
+                  {currentCustomer.notes && (
+                    <div className="flex gap-2">
+                      <dt className="text-muted-foreground w-12 shrink-0">Notes</dt>
+                      <dd className="text-muted-foreground line-clamp-2">{currentCustomer.notes}</dd>
+                    </div>
+                  )}
+                </dl>
+                <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                  <PencilIcon className="size-3.5" />
+                  Edit
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground mt-3">
+                Added {new Date(currentCustomer.created_at).toLocaleDateString()}
+              </p>
+            </div>
+          )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="phone">
-                Phone <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="phone"
-                placeholder="e.g. 0712345678"
-                value={form.phone}
-                onChange={(e) => handleChange("phone", e.target.value)}
-                required
-              />
+          {/* Edit form */}
+          <form
+            onSubmit={handleSave}
+            className={`${editing ? "" : "hidden"} lg:block rounded-xl border border-border`}
+          >
+            <div className="p-5 space-y-4">
+              <p className="text-sm font-medium text-muted-foreground">Basic information</p>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="phone">
+                    Phone <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="phone"
+                    placeholder="e.g. 0712345678"
+                    value={form.phone}
+                    onChange={(e) => handleChange("phone", e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="name">Name</Label>
+                  <Input
+                    id="name"
+                    placeholder="Customer name"
+                    value={form.name}
+                    onChange={(e) => handleChange("name", e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="customer@email.com"
+                  value={form.email}
+                  onChange={(e) => handleChange("email", e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="notes">Notes</Label>
+                <Input
+                  id="notes"
+                  placeholder="Any notes about this customer..."
+                  value={form.notes}
+                  onChange={(e) => handleChange("notes", e.target.value)}
+                />
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="name">Name</Label>
-              <Input
-                id="name"
-                placeholder="Customer name"
-                value={form.name}
-                onChange={(e) => handleChange("name", e.target.value)}
-              />
+            <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-border bg-muted/20 rounded-b-xl">
+              <p className="text-xs text-muted-foreground">
+                Added {new Date(currentCustomer.created_at).toLocaleDateString()}
+              </p>
+              <div className="flex gap-2">
+                <Button type="button" size="sm" variant="ghost" className="lg:hidden" onClick={handleCancelEdit}>
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={!dirty || isSaving || !form.phone.trim()}>
+                  {isSaving ? (
+                    <>
+                      <Loader2Icon className="animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    "Save Changes"
+                  )}
+                </Button>
+              </div>
             </div>
-          </div>
+          </form>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="customer@email.com"
-              value={form.email}
-              onChange={(e) => handleChange("email", e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="notes">Notes</Label>
-            <Input
-              id="notes"
-              placeholder="Any notes about this customer..."
-              value={form.notes}
-              onChange={(e) => handleChange("notes", e.target.value)}
-            />
-          </div>
+          <CustomerCreditCard
+            key={`${currentCustomer.allow_credit}-${currentCustomer.credit_limit}`}
+            customer={currentCustomer}
+            canManage={canManageCredit}
+            onSave={handleSaveCredit}
+          />
         </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <p className="text-xs text-muted-foreground">
-            Added {new Date(currentCustomer.created_at).toLocaleDateString()}
-          </p>
-          <Button type="submit" disabled={!dirty || isSaving || !form.phone.trim()}>
-            {isSaving ? (
-              <>
-                <Loader2Icon className="animate-spin" />
-                Saving...
-              </>
+        <div className="flex flex-col gap-3 md:gap-6 min-w-0">
+          <CustomerSalesList customerId={id} />
+
+          {/* Vehicles */}
+          <div className="rounded-xl border border-border overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-muted/30">
+              <div className="flex items-center gap-2">
+                <CarIcon className="size-4 text-muted-foreground" />
+                <p className="text-sm font-medium">Vehicles</p>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => setAddVehicleOpen(true)}>
+                <PlusIcon />
+                Add Vehicle
+              </Button>
+            </div>
+
+            {vehiclesListLoading ? (
+              <div className="p-4 space-y-3">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Skeleton key={i} className="h-10 w-full rounded-md" />
+                ))}
+              </div>
+            ) : vehicles.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <CarIcon className="size-8 text-muted-foreground/40 mb-2" />
+                <p className="text-sm text-muted-foreground">No vehicles added yet.</p>
+              </div>
             ) : (
-              "Save Changes"
+              <table className="w-full text-sm">
+                <thead className="bg-muted/20">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Plate</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden sm:table-cell">Category</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden md:table-cell">Make / Model</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden lg:table-cell">Color</th>
+                    <th className="px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {vehicles.map((vehicle) => (
+                    <tr key={vehicle.id} className="hover:bg-muted/20 transition-colors">
+                      <td className="px-4 py-3 font-mono font-medium">{vehicle.plate_number}</td>
+                      <td className="px-4 py-3 hidden sm:table-cell">
+                        {vehicle.vehicle_category ? (
+                          <Badge variant="secondary" className="text-xs capitalize">
+                            {VEHICLE_CATEGORY_LABELS[vehicle.vehicle_category] ?? vehicle.vehicle_category}
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground/50">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">
+                        {[vehicle.make, vehicle.model].filter(Boolean).join(" ") || (
+                          <span className="text-muted-foreground/50">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell">
+                        {vehicle.color ?? <span className="text-muted-foreground/50">—</span>}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                          onClick={() => setVehicleToDelete(vehicle)}
+                        >
+                          <Trash2Icon className="size-3.5" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
-          </Button>
+          </div>
         </div>
-      </form>
-
-      <CustomerCreditCard
-        key={`${currentCustomer.allow_credit}-${currentCustomer.credit_limit}`}
-        customer={currentCustomer}
-        canManage={canManageCredit}
-        onSave={handleSaveCredit}
-      />
-
-      {/* Vehicles */}
-      <div className="rounded-xl border border-border overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-muted/30">
-          <div className="flex items-center gap-2">
-            <CarIcon className="size-4 text-muted-foreground" />
-            <p className="text-sm font-medium">Vehicles</p>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => setAddVehicleOpen(true)}>
-            <PlusIcon />
-            Add Vehicle
-          </Button>
-        </div>
-
-        {vehiclesListLoading ? (
-          <div className="p-4 space-y-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-10 w-full rounded-md" />
-            ))}
-          </div>
-        ) : vehicles.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 text-center">
-            <CarIcon className="size-8 text-muted-foreground/40 mb-2" />
-            <p className="text-sm text-muted-foreground">No vehicles added yet.</p>
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-muted/20">
-              <tr>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground">Plate</th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden sm:table-cell">Category</th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden md:table-cell">Make / Model</th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden lg:table-cell">Color</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {vehicles.map((vehicle) => (
-                <tr key={vehicle.id} className="hover:bg-muted/20 transition-colors">
-                  <td className="px-4 py-3 font-mono font-medium">{vehicle.plate_number}</td>
-                  <td className="px-4 py-3 hidden sm:table-cell">
-                    {vehicle.vehicle_category ? (
-                      <Badge variant="secondary" className="text-xs capitalize">
-                        {VEHICLE_CATEGORY_LABELS[vehicle.vehicle_category] ?? vehicle.vehicle_category}
-                      </Badge>
-                    ) : (
-                      <span className="text-muted-foreground/50">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">
-                    {[vehicle.make, vehicle.model].filter(Boolean).join(" ") || (
-                      <span className="text-muted-foreground/50">—</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell">
-                    {vehicle.color ?? <span className="text-muted-foreground/50">—</span>}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                      onClick={() => setVehicleToDelete(vehicle)}
-                    >
-                      <Trash2Icon className="size-3.5" />
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
       </div>
 
       {/* Delete customer confirmation */}

@@ -42,7 +42,7 @@ class JobSerializer(serializers.ModelSerializer):
     class Meta:
         model = Job
         fields = "__all__"
-        read_only_fields = ("job_number", "deleted_at", "deleted_by", "is_active")
+        read_only_fields = ("job_number", "deleted_at", "deleted_by", "is_active", "is_credit_sale")
 
     def get_deleted_by_name(self, obj) -> str | None:
         user = obj.deleted_by

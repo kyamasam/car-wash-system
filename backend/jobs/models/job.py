@@ -30,6 +30,7 @@ class Job(UtilColumnsModel):
     discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     total_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     amount_paid = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    is_credit_sale = models.BooleanField(default=False, help_text="Sold on credit against the customer's limit")
     collection_method = models.CharField(max_length=20, choices=CollectionMethod.choices, default=CollectionMethod.WALK_IN)
     pickup_address = models.TextField(blank=True, null=True)
     contact_phone = models.CharField(max_length=20, blank=True, null=True)

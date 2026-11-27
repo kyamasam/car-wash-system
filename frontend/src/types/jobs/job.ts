@@ -117,6 +117,7 @@ export interface Job {
   discount_amount: string;
   total_amount: string;
   amount_paid: string;
+  is_credit_sale: boolean;
   cancel_reason: string | null;
   notes: string | null;
   is_active: boolean;
@@ -143,6 +144,8 @@ export interface JobListResponse {
 export interface JobListParams {
   branch?: string;
   worker?: string;
+  customer?: string;
+  is_credit_sale?: boolean;
   status?: JobStatus;
   payment_status?: PaymentStatus;
   collection_method?: CollectionMethod;

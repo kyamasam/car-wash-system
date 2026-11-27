@@ -52,57 +52,51 @@ export function CustomerCreditCard({ customer, canManage, onSave }: CustomerCred
           <CreditCardIcon className="size-4 text-muted-foreground" />
           <p className="text-sm font-medium text-muted-foreground">Credit</p>
         </div>
-        <Badge variant={customer.allow_credit ? "default" : "secondary"} className="text-xs">
-          {customer.allow_credit ? "Credit allowed" : "No credit"}
-        </Badge>
-      </div>
-
-      {canManage ? (
-        <>
+        {canManage ? (
           <div className="flex items-center gap-2">
             <Checkbox
               id="allow_credit"
               checked={allowCredit}
               onCheckedChange={(checked) => setAllowCredit(checked === true)}
             />
-            <Label htmlFor="allow_credit" className="cursor-pointer">
+            <Label htmlFor="allow_credit" className="cursor-pointer text-sm">
               Allow credit sales
             </Label>
           </div>
+        ) : (
+          <Badge variant={customer.allow_credit ? "default" : "secondary"} className="text-xs">
+            {customer.allow_credit ? "Credit allowed" : "No credit"}
+          </Badge>
+        )}
+      </div>
 
+      {canManage ? (
+        <>
           <div className="space-y-1.5">
             <Label htmlFor="credit_limit">Credit limit (KES)</Label>
-            <Input
-              id="credit_limit"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="0.01"
-              placeholder="e.g. 5000"
-              value={limit}
-              disabled={!allowCredit}
-              aria-invalid={limitInvalid}
-              onChange={(e) => setLimit(e.target.value)}
-            />
+            <div className="flex gap-2">
+              <Input
+                id="credit_limit"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="0.01"
+                placeholder="e.g. 5000"
+                value={limit}
+                disabled={!allowCredit}
+                aria-invalid={limitInvalid}
+                onChange={(e) => setLimit(e.target.value)}
+              />
+              <Button type="submit" variant="outline" disabled={!dirty || isSaving}>
+                {isSaving ? <Loader2Icon className="animate-spin" /> : "Save"}
+              </Button>
+            </div>
             <p className="text-xs text-muted-foreground">
-              Credit sales are blocked once the customer&apos;s unpaid credit reaches this amount.
+              Credit sales are blocked once unpaid credit reaches this amount.
             </p>
           </div>
 
           {error && <p className="text-sm text-destructive">{error}</p>}
-
-          <div className="flex justify-end">
-            <Button type="submit" variant="outline" disabled={!dirty || isSaving}>
-              {isSaving ? (
-                <>
-                  <Loader2Icon className="animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                "Save Credit Settings"
-              )}
-            </Button>
-          </div>
         </>
       ) : (
         <div className="text-sm">
