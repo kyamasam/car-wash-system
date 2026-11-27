@@ -1,8 +1,8 @@
 "use client";
 
-import * as React from "react";
 import { format } from "date-fns";
 import { CalendarClockIcon, CreditCardIcon } from "lucide-react";
+import * as React from "react";
 
 import { PackageCard } from "@/components/subscriptions/package-card";
 import { Badge } from "@/components/ui/badge";
@@ -73,14 +73,11 @@ export default function SubscriptionSettingsPage() {
                   : `${status.days_remaining} day${status.days_remaining === 1 ? "" : "s"} left · renews by ${fmtDate(status.expires_at)}`}
               </p>
             </div>
-            {canManage ? (
-              <Button onClick={openRenew} variant={isExpired ? "destructive" : "default"}>
-                <CreditCardIcon className="size-4" />
-                {status.is_trial ? "Choose a plan" : "Renew"}
-              </Button>
-            ) : (
-              <p className="text-sm text-muted-foreground">Ask your owner or manager to renew.</p>
-            )}
+            <Button onClick={openRenew} variant={isExpired ? "destructive" : "default"}>
+              <CreditCardIcon className="size-4" />
+              {status.is_trial ? "Choose a plan" : "Renew"}
+            </Button>
+
           </div>
         )}
       </section>

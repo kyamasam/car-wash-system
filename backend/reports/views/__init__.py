@@ -5,6 +5,7 @@ from .worker_performance import WorkerPerformanceReportView
 from .service_popularity import ServicePopularityReportView
 from .expense import ExpenseReportView
 from .commission_summary import CommissionSummaryReportView
+from .credit import CreditReportView
 
 __all__ = [
     "RevenueReportView",
@@ -14,4 +15,5 @@ __all__ = [
     "ServicePopularityReportView",
     "ExpenseReportView",
     "CommissionSummaryReportView",
+    "CreditReportView",
 ]

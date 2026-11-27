@@ -10,6 +10,8 @@ import type {
 import type {
   CommissionEntryListParams,
   CommissionEntryListResponse,
+  CommissionEntrySummaryParams,
+  CommissionSummaryResponse,
 } from "@/types/billing/commission";
 import type {
   CreateExpensePayload,
@@ -43,6 +45,11 @@ interface BillingStore {
   commissionEntriesListLoading: boolean;
   commissionEntriesListError: string | null;
   fetchCommissionEntries: (params?: CommissionEntryListParams) => Promise<void>;
+
+  commissionSummary: CommissionSummaryResponse | null;
+  commissionSummaryLoading: boolean;
+  commissionSummaryError: string | null;
+  fetchCommissionSummary: (params?: CommissionEntrySummaryParams) => Promise<void>;
 
   bulkMarkPaidLoading: boolean;
   bulkMarkPaidError: string | null;
@@ -104,6 +111,22 @@ export const useBillingStore = create<BillingStore>((set) => ({
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to load commission entries";
       set({ commissionEntriesListError: message, commissionEntriesListLoading: false });
+    }
+  },
+
+  commissionSummary: null,
+  commissionSummaryLoading: false,
+  commissionSummaryError: null,
+
+  fetchCommissionSummary: async (params) => {
+    set({ commissionSummaryLoading: true, commissionSummaryError: null });
+    try {
+      const query = buildQuery(params ?? {});
+      const { data } = await axiosInstance.get<CommissionSummaryResponse>(`/billing/commission-entries/summary/${query}`);
+      set({ commissionSummary: data, commissionSummaryLoading: false });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to load commission summary";
+      set({ commissionSummaryError: message, commissionSummaryLoading: false });
     }
   },
 

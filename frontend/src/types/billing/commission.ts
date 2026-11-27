@@ -46,10 +46,27 @@ export interface CommissionEntryListResponse {
 
 export interface CommissionEntryListParams {
   page?: number;
+  page_size?: number;
   worker?: string;
   type?: CommissionEntryType;
   status?: CommissionEntryStatus;
   date_from?: string;
   date_to?: string;
   has_payout?: boolean;
+}
+
+export type CommissionEntrySummaryParams = Omit<CommissionEntryListParams, "page" | "page_size">;
+
+export interface CommissionWorkerTotal {
+  worker_id: string;
+  name: string;
+  phone: string | null;
+  total: string;
+  count: number;
+}
+
+export interface CommissionSummaryResponse {
+  total_amount: string;
+  count: number;
+  workers: CommissionWorkerTotal[];
 }

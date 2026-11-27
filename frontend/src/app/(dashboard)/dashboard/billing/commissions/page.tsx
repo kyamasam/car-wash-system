@@ -33,6 +33,8 @@ import type {
   CommissionEntryStatus,
 } from "@/types/billing/commission";
 import { PageHeader } from "@/components/layout/page-header";
+import { BaseTable } from "@/components/ui/base-table";
+import type { ColumnsType } from "antd/es/table";
 
 const TYPE_LABEL: Record<CommissionEntryType, string> = {
   earned: "Earned",
@@ -58,7 +60,7 @@ const STATUS_VARIANT: Record<CommissionEntryStatus, React.ComponentProps<typeof 
   void: "secondary",
 };
 
-const PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 10;
 
 function formatMoney(value: string | number) {
   return parseFloat(String(value)).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -76,6 +78,149 @@ function formatCalculation(entry: CommissionEntry): { label: string; detail: str
   return { label: formatMoney(value), detail: "Fixed amount" };
 }
 
+const muted = <span className="text-muted-foreground/40">—</span>;
+
+const COLUMNS: ColumnsType<CommissionEntry> = [
+  {
+    title: "Date",
+    key: "date",
+    render: (_, entry) => (
+      <div className="text-muted-foreground whitespace-nowrap">
+        {new Date(entry.earned_at).toLocaleDateString("en-KE", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        })}
+        <p className="text-xs text-muted-foreground/70">
+          {new Date(entry.earned_at).toLocaleTimeString("en-KE", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+        </p>
+      </div>
+    ),
+  },
+  {
+    title: "Worker",
+    key: "worker",
+    render: (_, entry) =>
+      entry.worker_detail ? (
+        <>
+          <Link
+            href={`/dashboard/workers/${entry.worker_detail.id}`}
+            className="text-primary hover:underline"
+          >
+            {entry.worker_detail.name}
+          </Link>
+          {entry.worker_detail.phone && (
+            <p className="text-xs text-muted-foreground/70">{entry.worker_detail.phone}</p>
+          )}
+        </>
+      ) : (
+        muted
+      ),
+  },
+  {
+    title: "Amount",
+    key: "amount",
+    render: (_, entry) => (
+      <span className="font-semibold tabular-nums">{formatMoney(entry.amount)}</span>
+    ),
+  },
+  {
+    title: "Calculation",
+    key: "calculation",
+    responsive: ["sm"],
+    render: (_, entry) => {
+      const calc = formatCalculation(entry);
+      return calc ? (
+        <>
+          <Badge variant="outline" className="text-xs tabular-nums">
+            {calc.label}
+          </Badge>
+          <p className="text-xs text-muted-foreground/70 mt-0.5">{calc.detail}</p>
+        </>
+      ) : (
+        muted
+      );
+    },
+  },
+  {
+    title: "Customer Paid",
+    key: "customer_paid",
+    responsive: ["md"],
+    render: (_, entry) =>
+      entry.job_detail ? (
+        <div className="tabular-nums">
+          {formatMoney(entry.job_detail.amount_paid)}
+          <p className="text-xs text-muted-foreground/70">
+            of {formatMoney(entry.job_detail.total_amount)}
+          </p>
+        </div>
+      ) : (
+        muted
+      ),
+  },
+  {
+    title: "Type",
+    key: "type",
+    responsive: ["sm"],
+    render: (_, entry) => (
+      <Badge variant={TYPE_VARIANT[entry.type]} className="text-xs">
+        {TYPE_LABEL[entry.type]}
+      </Badge>
+    ),
+  },
+  {
+    title: "Status",
+    key: "status",
+    responsive: ["sm"],
+    render: (_, entry) => (
+      <Badge variant={STATUS_VARIANT[entry.status]} className="text-xs">
+        {STATUS_LABEL[entry.status]}
+      </Badge>
+    ),
+  },
+  {
+    title: "Job #",
+    key: "job",
+    responsive: ["md"],
+    render: (_, entry) =>
+      entry.job_detail ? (
+        <Link
+          href={`/dashboard/jobs/${entry.job_detail.id}`}
+          className="text-primary hover:underline"
+        >
+          {entry.job_detail.job_number}
+        </Link>
+      ) : (
+        muted
+      ),
+  },
+  {
+    title: "Description",
+    key: "description",
+    responsive: ["lg"],
+    ellipsis: true,
+    render: (_, entry) => (
+      <span className="text-muted-foreground">{entry.description || muted}</span>
+    ),
+  },
+  {
+    title: "Payout",
+    key: "payout",
+    responsive: ["lg"],
+    render: (_, entry) =>
+      entry.payout ? (
+        <Badge variant="default" className="text-xs">
+          Paid Out
+        </Badge>
+      ) : (
+        muted
+      ),
+  },
+];
+
 export default function CommissionsPage() {
   const {
     commissionEntriesList,
@@ -84,9 +229,13 @@ export default function CommissionsPage() {
     bulkMarkPaid,
     bulkMarkPaidLoading,
     bulkMarkPaidError,
+    commissionSummary,
+    commissionSummaryLoading,
+    fetchCommissionSummary,
   } = useBillingStore();
 
   const [page, setPage] = React.useState(1);
+  const [pageSize, setPageSize] = React.useState(DEFAULT_PAGE_SIZE);
   const [type, setType] = React.useState<CommissionEntryType | "">("");
   const [status, setStatus] = React.useState<CommissionEntryStatus | "">("");
   const [hasPayout, setHasPayout] = React.useState<"true" | "false" | "">("");
@@ -125,14 +274,17 @@ export default function CommissionsPage() {
     return {};
   }
 
-  function getCurrentParams() {
+  function getFilterParams() {
     return {
-      page,
       type: type || undefined,
       status: status || undefined,
       has_payout: hasPayout !== "" ? hasPayout === "true" : undefined,
       ...getDateRange(),
     };
+  }
+
+  function getCurrentParams() {
+    return { page, page_size: pageSize, ...getFilterParams() };
   }
 
   const anyFilterActive = !!(type || status || hasPayout || datePreset);
@@ -154,49 +306,23 @@ export default function CommissionsPage() {
 
   React.useEffect(() => {
     setSelectedIds(new Set());
-  }, [page]);
+  }, [page, pageSize]);
 
   React.useEffect(() => {
     fetchCommissionEntries(getCurrentParams());
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, type, status, hasPayout, datePreset, customFrom, customTo]);
+  }, [page, pageSize, type, status, hasPayout, datePreset, customFrom, customTo]);
+
+  React.useEffect(() => {
+    fetchCommissionSummary(getFilterParams());
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, status, hasPayout, datePreset, customFrom, customTo]);
 
   const entries = commissionEntriesList?.results ?? [];
   const totalCount = commissionEntriesList?.count ?? 0;
-  const totalPages = Math.ceil(totalCount / PAGE_SIZE);
 
-  const totalAmount = entries.reduce((sum, e) => sum + parseFloat(e.amount), 0);
-
-  const pendingEntries = entries.filter((e) => e.status === "pending");
-  const selectableIds = pendingEntries.map((e) => e.id);
-  const selectedOnPage = selectableIds.filter((id) => selectedIds.has(id));
-  const allSelected = selectableIds.length > 0 && selectedOnPage.length === selectableIds.length;
-  const someSelected = selectedOnPage.length > 0 && !allSelected;
-
-  function toggleSelectAll() {
-    if (allSelected) {
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        selectableIds.forEach((id) => next.delete(id));
-        return next;
-      });
-    } else {
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        selectableIds.forEach((id) => next.add(id));
-        return next;
-      });
-    }
-  }
-
-  function toggleEntry(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
+  const totalAmount = parseFloat(commissionSummary?.total_amount ?? "0");
+  const workerTotals = commissionSummary?.workers ?? [];
 
   async function handleBulkMarkPaid() {
     const ids = Array.from(selectedIds);
@@ -204,15 +330,9 @@ export default function CommissionsPage() {
     if (ok) {
       setSelectedIds(new Set());
       fetchCommissionEntries(getCurrentParams());
+      fetchCommissionSummary(getFilterParams());
     }
   }
-
-  const selectAllRef = React.useRef<HTMLInputElement>(null);
-  React.useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = someSelected;
-    }
-  }, [someSelected]);
 
   return (
     <div className="flex flex-col gap-3 md:gap-6 md:p-6">
@@ -416,223 +536,78 @@ export default function CommissionsPage() {
         </div>
       )}
 
-      {/* Table */}
-      {commissionEntriesListLoading ? (
-        <div className="rounded-xl border border-border p-4 space-y-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full rounded-md" />
+      {/* Per-worker totals */}
+      {commissionSummaryLoading && !commissionSummary ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-[76px] w-full rounded-xl" />
           ))}
         </div>
-      ) : entries.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-center">
-          <CoinsIcon className="size-10 text-muted-foreground/50 mb-3" />
-          <p className="text-sm font-medium text-muted-foreground">
-            No commission entries found
-          </p>
-          <p className="text-xs text-muted-foreground mt-1">
-            {anyFilterActive
-              ? "Try adjusting your filters."
-              : "Commission entries will appear here once workers complete jobs."}
-          </p>
+      ) : workerTotals.length > 0 ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          {workerTotals.map((w) => (
+            <div
+              key={w.worker_id}
+              className="rounded-xl border border-border bg-card p-4 flex flex-col gap-1 min-w-0"
+            >
+              <Link
+                href={`/dashboard/workers/${w.worker_id}`}
+                className="text-xs text-primary hover:underline truncate"
+              >
+                {w.name}
+              </Link>
+              <p className="text-lg font-semibold tabular-nums">{formatMoney(w.total)}</p>
+              <p className="text-xs text-muted-foreground">
+                {w.count} {w.count === 1 ? "entry" : "entries"}
+              </p>
+            </div>
+          ))}
         </div>
-      ) : (
-        <div className="rounded-xl border border-border overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-muted/50 border-b border-border">
-              <tr>
-                <th className="w-10 px-4 py-3">
-                  <input
-                    ref={selectAllRef}
-                    type="checkbox"
-                    className="h-4 w-4 rounded border-border accent-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-                    checked={allSelected}
-                    disabled={selectableIds.length === 0}
-                    onChange={toggleSelectAll}
-                    aria-label="Select all pending entries"
-                  />
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground">
-                  Date
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground">
-                  Worker
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground">
-                  Amount
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden sm:table-cell">
-                  Calculation
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden md:table-cell">
-                  Customer Paid
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden sm:table-cell">
-                  Type
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden sm:table-cell">
-                  Status
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden md:table-cell">
-                  Job #
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden lg:table-cell">
-                  Description
-                </th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden lg:table-cell">
-                  Payout
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {entries.map((entry) => {
-                const isSelectable = entry.status === "pending";
-                const isSelected = selectedIds.has(entry.id);
-                const calc = formatCalculation(entry);
-                return (
-                  <tr
-                    key={entry.id}
-                    className={`transition-colors ${isSelected ? "bg-primary/5" : "hover:bg-muted/30"}`}
-                  >
-                    <td className="px-4 py-3">
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 rounded border-border accent-primary cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
-                        checked={isSelected}
-                        disabled={!isSelectable}
-                        onChange={() => toggleEntry(entry.id)}
-                        aria-label={`Select entry ${entry.id}`}
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
-                      {new Date(entry.earned_at).toLocaleDateString("en-KE", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                      <p className="text-xs text-muted-foreground/70">
-                        {new Date(entry.earned_at).toLocaleTimeString("en-KE", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3">
-                      {entry.worker_detail ? (
-                        <>
-                          <Link
-                            href={`/dashboard/workers/${entry.worker_detail.id}`}
-                            className="text-primary hover:underline"
-                          >
-                            {entry.worker_detail.name}
-                          </Link>
-                          {entry.worker_detail.phone && (
-                            <p className="text-xs text-muted-foreground/70">
-                              {entry.worker_detail.phone}
-                            </p>
-                          )}
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground/40">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-semibold tabular-nums">
-                      {formatMoney(entry.amount)}
-                    </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">
-                      {calc ? (
-                        <>
-                          <Badge variant="outline" className="text-xs tabular-nums">
-                            {calc.label}
-                          </Badge>
-                          <p className="text-xs text-muted-foreground/70 mt-0.5">{calc.detail}</p>
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground/40">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell tabular-nums">
-                      {entry.job_detail ? (
-                        <>
-                          {formatMoney(entry.job_detail.amount_paid)}
-                          <p className="text-xs text-muted-foreground/70">
-                            of {formatMoney(entry.job_detail.total_amount)}
-                          </p>
-                        </>
-                      ) : (
-                        <span className="text-muted-foreground/40">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">
-                      <Badge variant={TYPE_VARIANT[entry.type]} className="text-xs">
-                        {TYPE_LABEL[entry.type]}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">
-                      <Badge variant={STATUS_VARIANT[entry.status]} className="text-xs">
-                        {STATUS_LABEL[entry.status]}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell text-muted-foreground">
-                      {entry.job_detail ? (
-                        <Link
-                          href={`/dashboard/jobs/${entry.job_detail.id}`}
-                          className="text-primary hover:underline"
-                        >
-                          {entry.job_detail.job_number}
-                        </Link>
-                      ) : (
-                        <span className="text-muted-foreground/40">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 hidden lg:table-cell text-muted-foreground max-w-xs truncate">
-                      {entry.description || (
-                        <span className="text-muted-foreground/40">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 hidden lg:table-cell">
-                      {entry.payout ? (
-                        <Badge variant="default" className="text-xs">
-                          Paid Out
-                        </Badge>
-                      ) : (
-                        <span className="text-muted-foreground/40">—</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      ) : null}
 
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>
-            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, totalCount)} of{" "}
-            {totalCount}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1 || commissionEntriesListLoading}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages || commissionEntriesListLoading}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      {/* Table */}
+      <BaseTable<CommissionEntry>
+        rowKey="id"
+        columns={COLUMNS}
+        dataSource={entries}
+        loading={commissionEntriesListLoading}
+        locale={{
+          emptyText: (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <CoinsIcon className="size-10 text-muted-foreground/50 mb-3" />
+              <p className="text-sm font-medium text-muted-foreground">
+                No commission entries found
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {anyFilterActive
+                  ? "Try adjusting your filters."
+                  : "Commission entries will appear here once workers complete jobs."}
+              </p>
+            </div>
+          ),
+        }}
+        rowSelection={{
+          selectedRowKeys: [...selectedIds],
+          getCheckboxProps: (entry) => ({
+            disabled: entry.status !== "pending",
+            "aria-label": `Select entry ${entry.id}`,
+          }),
+          onChange: (keys) => setSelectedIds(new Set(keys.map(String))),
+        }}
+        pagination={{
+          current: page,
+          pageSize,
+          total: totalCount,
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== pageSize) {
+              setPageSize(nextSize);
+              setPage(1);
+            } else {
+              setPage(nextPage);
+            }
+          },
+        }}
+      />
     </div>
   );
 }

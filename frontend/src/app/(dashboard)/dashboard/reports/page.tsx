@@ -10,10 +10,11 @@ import { WorkerPerformanceReport } from "@/components/reports/workers/worker-per
 import { ServicePopularityReport } from "@/components/reports/services/service-popularity-report";
 import { ExpenseReport } from "@/components/reports/expenses/expense-report";
 import { CommissionSummaryReport } from "@/components/reports/commissions/commission-summary-report";
+import { CreditReport } from "@/components/reports/credit/credit-report";
 import { defaultFilters, type ReportFilters } from "@/types/reports/filters";
 import { PageHeader } from "@/components/layout/page-header";
 
-const GRANULARITY_TABS = new Set(["revenue", "profit", "expenses"]);
+const GRANULARITY_TABS = new Set(["revenue", "profit", "expenses", "credit"]);
 
 const REPORT_TABS = [
   { value: "revenue", label: "Revenue" },
@@ -23,6 +24,7 @@ const REPORT_TABS = [
   { value: "services", label: "Services" },
   { value: "expenses", label: "Expenses" },
   { value: "commissions", label: "Commissions" },
+  { value: "credit", label: "Credit" },
 ];
 
 export default function ReportsPage() {
@@ -76,6 +78,10 @@ export default function ReportsPage() {
 
         <TabsContent value="commissions" className="mt-4">
           <CommissionSummaryReport filters={filters} />
+        </TabsContent>
+
+        <TabsContent value="credit" className="mt-4">
+          <CreditReport filters={filters} />
         </TabsContent>
       </Tabs>
     </div>

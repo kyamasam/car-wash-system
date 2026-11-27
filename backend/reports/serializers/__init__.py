@@ -5,6 +5,7 @@ from .worker_performance import WorkerPerformanceReportSerializer
 from .service_popularity import ServicePopularityReportSerializer
 from .expense import ExpenseReportSerializer
 from .commission_summary import CommissionSummaryReportSerializer
+from .credit import CreditReportSerializer
 
 __all__ = [
     "RevenueReportSerializer",
@@ -14,4 +15,5 @@ __all__ = [
     "ServicePopularityReportSerializer",
     "ExpenseReportSerializer",
     "CommissionSummaryReportSerializer",
+    "CreditReportSerializer",
 ]

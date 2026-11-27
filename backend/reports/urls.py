@@ -7,6 +7,7 @@ from reports.views import (
     ServicePopularityReportView,
     ExpenseReportView,
     CommissionSummaryReportView,
+    CreditReportView,
 )
 
 url_patterns = [
@@ -17,4 +18,5 @@ url_patterns = [
     path("service-popularity/", ServicePopularityReportView.as_view(), name="report-service-popularity"),
     path("expenses/", ExpenseReportView.as_view(), name="report-expenses"),
     path("commission-summary/", CommissionSummaryReportView.as_view(), name="report-commission-summary"),
+    path("credit/", CreditReportView.as_view(), name="report-credit"),
 ]
