@@ -4,6 +4,7 @@ from rest_framework.test import APITestCase
 from commons.models import Branch, Business
 from customers.models import Customer, Vehicle
 from jobs.services.job_creation import resolve_customer, resolve_vehicle
+from users.constants import UserRole
 from users.models import User
 
 CUSTOMERS_URL = "/api/customers/"
@@ -90,3 +91,69 @@ class BusinessScopedUniquenessTests(APITestCase):
             resolve_customer(customer_id=customer_b.id, branch=self.branch_a)
         with self.assertRaises(ValidationError):
             resolve_vehicle(vehicle_id=vehicle_b.id, branch=self.branch_a)
+
+
+class CustomerCreditSettingsTests(APITestCase):
+    def setUp(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.business = Business.objects.create(name="A")
+        self.branch = Branch.objects.create(business=self.business, name="A1", code="A1")
+        self.users = {
+            role: User.objects.create_user(
+                f"{role}@a.com", "pw", business=self.business, branch=self.branch,
+                role=role, phone_number=f"70000000{i}",
+            )
+            for i, role in enumerate(
+                [UserRole.OWNER, UserRole.MANAGER, UserRole.ATTENDANT, UserRole.CASHIER], start=1
+            )
+        }
+        self.customer = Customer.objects.create(business=self.business, branch=self.branch, phone="0711")
+        self.url = f"{CUSTOMERS_URL}{self.customer.id}/"
+
+    def _patch(self, role, data):
+        self.client.force_authenticate(self.users[role])
+        return self.client.patch(self.url, data, format="json")
+
+    def test_owner_and_manager_can_set_credit(self):
+        for role in (UserRole.OWNER, UserRole.MANAGER):
+            response = self._patch(role, {"allow_credit": True, "credit_limit": "5000"})
+            self.assertEqual(response.status_code, 200, response.content)
+            self.customer.refresh_from_db()
+            self.assertTrue(self.customer.allow_credit)
+            self.assertEqual(self.customer.credit_limit, 5000)
+            self._patch(role, {"allow_credit": False, "credit_limit": "0"})
+
+    def test_attendant_and_cashier_cannot_change_credit(self):
+        for role in (UserRole.ATTENDANT, UserRole.CASHIER):
+            response = self._patch(role, {"allow_credit": True, "credit_limit": "5000"})
+            self.assertEqual(response.status_code, 403, response.content)
+            self.assertEqual(self._patch(role, {"name": "Jane"}).status_code, 200)
+        self.customer.refresh_from_db()
+        self.assertFalse(self.customer.allow_credit)
+
+    def test_unchanged_credit_values_do_not_require_permission(self):
+        response = self._patch(UserRole.CASHIER, {"name": "Jane", "allow_credit": False, "credit_limit": "0"})
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_cashier_cannot_create_customer_with_credit(self):
+        self.client.force_authenticate(self.users[UserRole.CASHIER])
+        response = self.client.post(
+            CUSTOMERS_URL, {"phone": "0722", "allow_credit": True, "credit_limit": "100"}, format="json"
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_allow_credit_requires_positive_limit(self):
+        for data in ({"allow_credit": True}, {"allow_credit": True, "credit_limit": "0"}):
+            response = self._patch(UserRole.OWNER, data)
+            self.assertEqual(response.status_code, 400, response.content)
+
+    def test_negative_limit_rejected(self):
+        self.assertEqual(self._patch(UserRole.OWNER, {"credit_limit": "-1"}).status_code, 400)
+
+    def test_filter_by_allow_credit(self):
+        Customer.objects.create(
+            business=self.business, branch=self.branch, phone="0722", allow_credit=True, credit_limit=100
+        )
+        self.client.force_authenticate(self.users[UserRole.OWNER])
+        phones = [c["phone"] for c in self.client.get(f"{CUSTOMERS_URL}all/?allow_credit=true").json()]
+        self.assertEqual(phones, ["0722"])

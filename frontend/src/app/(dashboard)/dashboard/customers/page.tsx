@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { WriteGuard } from "@/components/subscriptions/write-guard";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Badge } from "@/components/ui/badge";
 import type { Customer } from "@/types/customers/customer";
 import { PageHeader } from "@/components/layout/page-header";
 
@@ -109,6 +110,11 @@ export default function CustomersPage() {
                       <span className="font-medium">
                         {customer.name ?? <span className="text-muted-foreground/50 font-normal">—</span>}
                       </span>
+                      {customer.allow_credit && (
+                        <Badge variant="secondary" className="text-xs">
+                          Credit
+                        </Badge>
+                      )}
                     </div>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{customer.phone}</td>

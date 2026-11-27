@@ -24,6 +24,7 @@ class CustomerViewSet(CustomerBranchScopedMixin, ModelViewSet):
     queryset = Customer.objects.order_by("name", "phone")
     serializer_class = CustomerSerializer
     filter_backends = [DjangoFilterBackend, SearchFilter]
+    filterset_fields = ["allow_credit"]
     search_fields = ["name", "phone", "email"]
 
     def perform_create(self, serializer):
@@ -33,6 +34,7 @@ class CustomerViewSet(CustomerBranchScopedMixin, ModelViewSet):
         tags=["customers"],
         parameters=[
             OpenApiParameter("search", OpenApiTypes.STR, description="Search by name, phone, or email"),
+            OpenApiParameter("allow_credit", OpenApiTypes.BOOL, description="Filter by credit sales allowed"),
         ],
     )
     @action(detail=False, methods=["get"], url_path="all", url_name="all")

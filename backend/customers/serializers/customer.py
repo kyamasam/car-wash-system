@@ -1,5 +1,12 @@
+from decimal import Decimal
+
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
+
 from customers.models import Customer, Vehicle
+from customers.permissions import can_manage_customer_credit
+
+CREDIT_FIELDS = ("allow_credit", "credit_limit")
 
 
 class BusinessScopedSerializerMixin:
@@ -30,6 +37,33 @@ class CustomerSerializer(BusinessScopedSerializerMixin, serializers.ModelSeriali
 
     def validate_phone(self, value):
         return self._ensure_unique("phone", value, "A customer with this phone already exists.")
+
+    def validate_credit_limit(self, value):
+        if value < 0:
+            raise serializers.ValidationError("Credit limit cannot be negative.")
+        return value
+
+    def _current_credit_value(self, field):
+        if self.instance is not None:
+            return getattr(self.instance, field)
+        return Customer._meta.get_field(field).get_default()
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        changed = [
+            f for f in CREDIT_FIELDS
+            if f in attrs and attrs[f] != self._current_credit_value(f)
+        ]
+        if changed and not can_manage_customer_credit(self.context["request"].user):
+            raise PermissionDenied("Only owners and managers can change credit settings.")
+
+        allow_credit = attrs.get("allow_credit", self._current_credit_value("allow_credit"))
+        credit_limit = attrs.get("credit_limit", self._current_credit_value("credit_limit"))
+        if allow_credit and Decimal(credit_limit or 0) <= 0:
+            raise serializers.ValidationError(
+                {"credit_limit": "Set a credit limit greater than 0 to allow credit sales."}
+            )
+        return attrs
 
 
 class VehicleSerializer(BusinessScopedSerializerMixin, serializers.ModelSerializer):

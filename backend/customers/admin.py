@@ -5,8 +5,8 @@ from customers.models import Customer, Vehicle
 
 @admin.register(Customer)
 class CustomerAdmin(admin.ModelAdmin):
-    list_display = ("phone", "name", "email", "business", "branch", "created_at")
-    list_filter = (business_filter("business"), branch_filter(include_empty=True))
+    list_display = ("phone", "name", "email", "allow_credit", "credit_limit", "business", "branch", "created_at")
+    list_filter = (business_filter("business"), branch_filter(include_empty=True), "allow_credit")
     list_select_related = ("business", "branch")
     search_fields = ("phone", "name", "email")
 

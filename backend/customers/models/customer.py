@@ -13,6 +13,10 @@ class Customer(UtilColumnsModel):
     phone = models.CharField(max_length=20)
     email = models.EmailField(blank=True, null=True)
     notes = models.TextField(blank=True, null=True)
+    allow_credit = models.BooleanField(default=False)
+    credit_limit = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0, help_text="Maximum outstanding credit balance",
+    )
     branch = models.ForeignKey(
         "commons.Branch", on_delete=models.SET_NULL, null=True, blank=True, related_name="customers",
         help_text="Branch where the customer was first created",

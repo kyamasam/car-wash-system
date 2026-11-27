@@ -39,6 +39,8 @@ export interface Customer {
   phone: string;
   email: string | null;
   notes: string | null;
+  allow_credit: boolean;
+  credit_limit: string;
   is_active: boolean;
   deleted_at: string | null;
   created_at: string;
@@ -54,11 +56,13 @@ export interface CustomerListResponse {
 
 export interface CustomerListParams {
   search?: string;
+  allow_credit?: boolean;
   page?: number;
 }
 
 export interface CustomerAllParams {
   search?: string;
+  allow_credit?: boolean;
 }
 
 export interface CreateCustomerPayload {
@@ -73,6 +77,8 @@ export interface UpdateCustomerPayload {
   name?: string | null;
   email?: string | null;
   notes?: string | null;
+  allow_credit?: boolean;
+  credit_limit?: string | number;
 }
 
 export interface CreateVehiclePayload {

@@ -8,6 +8,8 @@ import { ArrowLeftIcon, Loader2Icon, Trash2Icon, PlusIcon, CarIcon } from "lucid
 import { useCustomersStore } from "@/stores/customers-store";
 import { useVehiclesStore } from "@/stores/vehicles-store";
 import { AddVehicleDialog } from "@/components/jobs/add-vehicle-dialog";
+import { CustomerCreditCard } from "@/components/customers/customer-credit-card";
+import { useCurrentUser } from "@/hooks/auth/use-current-user";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,6 +51,10 @@ export default function CustomerDetailPage() {
   } = useCustomersStore();
 
   const { vehiclesList, vehiclesListLoading, fetchVehiclesList, deleteVehicle } = useVehiclesStore();
+  const { data: currentUser } = useCurrentUser();
+  const canManageCredit =
+    !!currentUser &&
+    (currentUser.role === "owner" || currentUser.role === "manager" || String(currentUser.is_admin) === "true");
 
   const [form, setForm] = React.useState({
     name: "",
@@ -102,6 +108,11 @@ export default function CustomerDetailPage() {
     } finally {
       setIsSaving(false);
     }
+  }
+
+  async function handleSaveCredit(payload: UpdateCustomerPayload) {
+    const updated = await updateCustomer(id, payload);
+    useCustomersStore.setState({ currentCustomer: updated });
   }
 
   async function handleDelete() {
@@ -248,6 +259,13 @@ export default function CustomerDetailPage() {
           </Button>
         </div>
       </form>
+
+      <CustomerCreditCard
+        key={`${currentCustomer.allow_credit}-${currentCustomer.credit_limit}`}
+        customer={currentCustomer}
+        canManage={canManageCredit}
+        onSave={handleSaveCredit}
+      />
 
       {/* Vehicles */}
       <div className="rounded-xl border border-border overflow-hidden">
