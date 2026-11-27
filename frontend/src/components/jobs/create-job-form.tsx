@@ -88,6 +88,7 @@ export function CreateJobForm() {
   const [contactPhone, setContactPhone] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [discount, setDiscount] = React.useState("");
+  const [isCreditSale, setIsCreditSale] = React.useState(false);
   const [activeCategory, setActiveCategory] = React.useState<"all" | ServiceCategory>("all");
   const [priceModalService, setPriceModalService] = React.useState<Service | null>(null);
   // Raw text of price inputs while typing, so the field can be cleared without snapping back
@@ -152,6 +153,7 @@ export function CreateJobForm() {
 
   function selectCustomer(customer: Customer) {
     setSelectedCustomer(customer);
+    setIsCreditSale(false);
     setPhoneQuery("");
     setShowCreateForm(false);
     setNewCustomerName("");
@@ -159,6 +161,7 @@ export function CreateJobForm() {
 
   function clearCustomer() {
     setSelectedCustomer(null);
+    setIsCreditSale(false);
     setVehicleId("");
     setNewVehiclePlate("");
     setPlateQuery("");
@@ -267,6 +270,14 @@ export function CreateJobForm() {
     return sum + (price ? effectiveUnitPrice(item, price.price) * item.quantity : 0);
   }, 0);
 
+  // Credit sales must fit in the customer's remaining limit (the server enforces this too)
+  const canSellOnCredit = !!selectedCustomer?.allow_credit;
+  const creditAvailable = selectedCustomer
+    ? Number(selectedCustomer.credit_limit) - Number(selectedCustomer.credit_balance ?? 0)
+    : 0;
+  const saleAmount = Math.max(total - (Number(discount) || 0), 0);
+  const creditExceeded = saleAmount > creditAvailable;
+
   const getJobCardOptions = useJobCardOptions();
 
   const { mutate: createJob, isPending } = useApiMutation<Job, CreateJobPayload>({
@@ -319,6 +330,7 @@ export function CreateJobForm() {
     if (workerId) payload.worker = workerId;
     if (notes.trim()) payload.notes = notes.trim();
     if (discount.trim()) payload.discount_amount = discount.trim();
+    if (canSellOnCredit && isCreditSale) payload.is_credit_sale = true;
     if (collectionMethod === "pickup" && pickupAddress.trim()) {
       payload.pickup_address = pickupAddress.trim();
     }
@@ -328,7 +340,10 @@ export function CreateJobForm() {
   }
 
   const canSubmit =
-    serviceItems.length > 0 && serviceItems.every((item) => item.quantity > 0) && !isPending;
+    serviceItems.length > 0 &&
+    serviceItems.every((item) => item.quantity > 0) &&
+    !(isCreditSale && creditExceeded) &&
+    !isPending;
   const showVehicleSelector = !!customerId || showCreateForm;
   const showSearchResults = !customerId && phoneSearchReady;
 
@@ -938,6 +953,29 @@ export function CreateJobForm() {
                 Print job card
               </Label>
             </div>
+
+            {canSellOnCredit && (
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="credit-sale"
+                    checked={isCreditSale}
+                    disabled={!isCreditSale && creditExceeded}
+                    onCheckedChange={(checked) => setIsCreditSale(checked === true)}
+                  />
+                  <Label htmlFor="credit-sale" className="cursor-pointer font-normal">
+                    Credit sale
+                  </Label>
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    KES {Math.max(creditAvailable, 0).toLocaleString()} of{" "}
+                    {Number(selectedCustomer.credit_limit).toLocaleString()} available
+                  </span>
+                </div>
+                {creditExceeded && (
+                  <p className="text-xs text-destructive">This sale exceeds the customer&apos;s available credit.</p>
+                )}
+              </div>
+            )}
 
             <div className="flex gap-2">
               <Link href="/dashboard/jobs" className="flex-1">

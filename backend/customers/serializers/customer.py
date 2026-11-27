@@ -30,10 +30,17 @@ class BusinessScopedSerializerMixin:
 
 
 class CustomerSerializer(BusinessScopedSerializerMixin, serializers.ModelSerializer):
+    credit_balance = serializers.SerializerMethodField()
+
     class Meta:
         model = Customer
         fields = "__all__"
         read_only_fields = ["branch", "business"]
+
+    def get_credit_balance(self, obj) -> str | None:
+        """Unpaid credit; only set where the queryset is annotated (the customer endpoints)."""
+        balance = getattr(obj, "credit_balance", None)
+        return None if balance is None else str(balance)
 
     def validate_phone(self, value):
         return self._ensure_unique("phone", value, "A customer with this phone already exists.")

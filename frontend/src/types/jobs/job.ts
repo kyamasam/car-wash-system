@@ -48,6 +48,7 @@ export interface CreateJobPayload {
   contact_phone?: string;
   expected_collection_at?: string;
   discount_amount?: string;
+  is_credit_sale?: boolean;
   notes?: string;
   customer_id?: string;
   customer_data?: CustomerDataPayload;

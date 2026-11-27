@@ -7,7 +7,9 @@ from rest_framework import serializers
 from billing.serializers.billing import CommissionEntrySerializer, PaymentSerializer
 from billing.services.commission import create_commission_entries
 from customers.constants import VehicleCategory
+from customers.models import Customer
 from customers.serializers import CustomerSerializer, VehicleSerializer
+from customers.services.credit import ensure_credit_available
 from jobs.constants import CollectionMethod, PaymentStatus
 from jobs.models import Job, JobItem
 from jobs.services.job_creation import build_job_items, resolve_customer, resolve_vehicle
@@ -131,6 +133,7 @@ class JobCreateSerializer(serializers.ModelSerializer):
             "contact_phone",
             "expected_collection_at",
             "discount_amount",
+            "is_credit_sale",
             "notes",
             # write-only composite inputs
             "customer_id",
@@ -150,7 +153,6 @@ class JobCreateSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         user = self.context["request"].user
-        print("user branch", user)
         if not user.branch_id:
             raise serializers.ValidationError(
                 {"branch": "Your account has no assigned branch. Contact your administrator."}
@@ -207,7 +209,13 @@ class JobCreateSerializer(serializers.ModelSerializer):
         job.total_amount = max(subtotal - discount, Decimal("0"))
         job.save(update_fields=["subtotal", "total_amount", "checked_in_at"])
 
-        # 7. Create commission entries for eligible worker
+        # 7. Credit sales must fit within the customer's remaining limit. Lock the
+        #    customer so concurrent sales can't both spend the same headroom.
+        if job.is_credit_sale:
+            locked = Customer.objects.select_for_update().get(pk=customer.pk) if customer else None
+            ensure_credit_available(locked, job.total_amount, exclude_job=job)
+
+        # 8. Create commission entries for eligible worker
         create_commission_entries(job=job, job_items_with_prices=items_with_prices)
 
         return job

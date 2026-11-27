@@ -9,6 +9,7 @@ from drf_spectacular.types import OpenApiTypes
 from commons.mixins import CustomerBranchScopedMixin
 from customers.models import Customer, Vehicle
 from customers.serializers import CustomerSerializer, VehicleSerializer
+from customers.services.credit import credit_balance_expression
 
 
 @extend_schema_view(
@@ -26,6 +27,9 @@ class CustomerViewSet(CustomerBranchScopedMixin, ModelViewSet):
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_fields = ["allow_credit"]
     search_fields = ["name", "phone", "email"]
+
+    def get_queryset(self):
+        return super().get_queryset().annotate(credit_balance=credit_balance_expression())
 
     def perform_create(self, serializer):
         serializer.save(branch=self.request.user.branch, business_id=self.request.user.business_id)

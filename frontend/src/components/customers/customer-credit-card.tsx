@@ -70,6 +70,14 @@ export function CustomerCreditCard({ customer, canManage, onSave }: CustomerCred
         )}
       </div>
 
+      {customer.allow_credit && customer.credit_balance !== null && (
+        <p className="text-sm">
+          Outstanding:{" "}
+          <span className="font-medium">KES {Number(customer.credit_balance).toLocaleString()}</span>
+          <span className="text-muted-foreground"> of {Number(customer.credit_limit).toLocaleString()}</span>
+        </p>
+      )}
+
       {canManage ? (
         <>
           <div className="space-y-1.5">
@@ -92,7 +100,7 @@ export function CustomerCreditCard({ customer, canManage, onSave }: CustomerCred
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Credit sales are blocked once unpaid credit reaches this amount.
+              Credit sales are blocked when they would push unpaid credit over this amount.
             </p>
           </div>
 

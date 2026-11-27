@@ -41,6 +41,8 @@ export interface Customer {
   notes: string | null;
   allow_credit: boolean;
   credit_limit: string;
+  /** Unpaid amount on open credit sales; null where not provided (e.g. nested in a job). */
+  credit_balance: string | null;
   is_active: boolean;
   deleted_at: string | null;
   created_at: string;

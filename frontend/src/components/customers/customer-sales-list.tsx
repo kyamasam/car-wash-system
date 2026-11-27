@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ReceiptIcon } from "lucide-react";
 
 import { useApiQuery } from "@/hooks/use-api";
-import { PAYMENT_LABEL } from "@/components/jobs/job-card";
+import { CreditSaleBadge, PAYMENT_LABEL } from "@/components/jobs/job-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -136,9 +136,9 @@ export function CustomerSalesList({ customerId }: { customerId: string }) {
                     {job.job_number}
                   </Link>
                   {job.is_credit_sale && (
-                    <Badge variant="secondary" className="ml-2 text-xs">
-                      Credit
-                    </Badge>
+                    <span className="ml-2">
+                      <CreditSaleBadge />
+                    </span>
                   )}
                 </td>
                 <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">

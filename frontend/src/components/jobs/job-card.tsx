@@ -28,6 +28,15 @@ export const STATUS_CLASS: Record<JobStatus, string> = {
   cancelled: "bg-destructive text-destructive-foreground",
 };
 
+/** Marks a job sold on credit against the customer's limit. */
+export function CreditSaleBadge() {
+  return (
+    <Badge variant="outline" className="text-xs border-sky-500/60 text-sky-600 dark:text-sky-400">
+      Credit
+    </Badge>
+  );
+}
+
 export const PAYMENT_LABEL: Record<PaymentStatus, string> = {
   unpaid: "Unpaid",
   partially_paid: "Partial",
@@ -138,6 +147,7 @@ function JobCard({ job }: { job: Job }) {
         <Badge variant={PAYMENT_VARIANT[job.payment_status]} className="text-xs">
           {PAYMENT_LABEL[job.payment_status]}
         </Badge>
+        {job.is_credit_sale && <CreditSaleBadge />}
         {isDeleted && (
           <Badge variant="destructive" className="text-xs">
             Deleted

@@ -35,7 +35,8 @@ import {
 } from "@/components/ui/popover";
 import { resolvePreset } from "@/types/reports/filters";
 import { printQueuedJobCard } from "@/lib/print/job-card";
-import { JobCardGrid } from "@/components/jobs/job-card";
+import {
+  CreditSaleBadge, JobCardGrid } from "@/components/jobs/job-card";
 import {
   STATUS_LABEL,
   STATUS_CLASS,
@@ -528,9 +529,12 @@ export default function JobsPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 hidden md:table-cell">
-                    <Badge variant={PAYMENT_VARIANT[job.payment_status]} className="text-xs">
-                      {PAYMENT_LABEL[job.payment_status]}
-                    </Badge>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant={PAYMENT_VARIANT[job.payment_status]} className="text-xs">
+                        {PAYMENT_LABEL[job.payment_status]}
+                      </Badge>
+                      {job.is_credit_sale && <CreditSaleBadge />}
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell">
                     {job.total_amount}
