@@ -162,7 +162,7 @@ export default function WorkerDetailPage() {
         </div>
 
         <div className="col-span-12 min-w-0">
-          <CommissionEntriesTable workerId={id} />
+          <CommissionEntriesTable workerId={id} syncUrl />
         </div>
       </div>
 

@@ -1,11 +1,11 @@
 "use client";
 
-import { format } from "date-fns";
-import { AlertTriangle, Clock, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSubscriptionAccess } from "@/hooks/subscriptions/use-subscription-access";
 import { cn } from "@/lib/utils";
 import { useSubscriptionUiStore } from "@/stores/subscription-ui-store";
+import { format } from "date-fns";
+import { AlertTriangle, Clock, Sparkles } from "lucide-react";
 
 const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
 
@@ -57,13 +57,11 @@ export function SubscriptionBanner() {
         )}
       />
       <span className="flex-1 min-w-0">{message}</span>
-      {canManage ? (
-        <Button size="sm" variant={tone === "danger" ? "destructive" : "default"} onClick={openRenew}>
-          {cta}
-        </Button>
-      ) : (
-        <span className="text-muted-foreground">Ask your owner or manager to renew.</span>
-      )}
+
+      <Button size="sm" variant={tone === "danger" ? "destructive" : "default"} onClick={openRenew}>
+        {cta}
+      </Button>
+
     </div>
   );
 }

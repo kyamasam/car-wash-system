@@ -7,8 +7,9 @@ import type { ColumnsType } from "antd/es/table";
 
 import { parseDjangoErrors } from "@/hooks/use-api";
 import { useBulkMarkCommissionsPaid, useCommissionEntries } from "@/hooks/billing/use-commissions";
+import { useTableParams, type TableParams, type TableParamsPatch } from "@/hooks/use-table-params";
 import { useWorkersStore } from "@/stores/workers-store";
-import { BaseTable } from "@/components/ui/base-table";
+import { BaseTable, PAGE_SIZE_OPTIONS } from "@/components/ui/base-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -57,6 +58,51 @@ const STATUS_VARIANT: Record<CommissionEntryStatus, React.ComponentProps<typeof 
 
 type DatePreset = "" | "today" | "yesterday" | "this_month" | "custom";
 type PayoutFilter = "" | "true" | "false";
+
+const DATE_PRESETS: readonly string[] = ["today", "yesterday", "this_month", "custom"];
+const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/;
+
+const oneOf = <T extends string>(value: string | undefined, allowed: Record<T, unknown>): T | "" =>
+  value && value in allowed ? (value as T) : "";
+
+/**
+ * Reads the table state from query-style params, ignoring anything malformed. Keys match the API's
+ * filter names, so a link like `?status=pending&date_from=2026-11-01&date_to=2026-11-30` just works;
+ * `date` holds a preset (today | yesterday | this_month), and date_from/date_to alone imply "custom".
+ */
+function parseParams(params: TableParams) {
+  const customFrom = DATE_PARAM.test(params.date_from ?? "") ? params.date_from : "";
+  const customTo = DATE_PARAM.test(params.date_to ?? "") ? params.date_to : "";
+  const datePreset: DatePreset = DATE_PRESETS.includes(params.date ?? "")
+    ? (params.date as DatePreset)
+    : customFrom || customTo
+      ? "custom"
+      : "";
+  const page = Number(params.page);
+  const pageSize = Number(params.page_size);
+  return {
+    worker: params.worker ?? "",
+    type: oneOf<CommissionEntryType>(params.type, COMMISSION_TYPE_LABEL),
+    status: oneOf<CommissionEntryStatus>(params.status, COMMISSION_STATUS_LABEL),
+    hasPayout: (params.has_payout === "true" || params.has_payout === "false" ? params.has_payout : "") as PayoutFilter,
+    datePreset,
+    customFrom: datePreset === "custom" ? customFrom : "",
+    customTo: datePreset === "custom" ? customTo : "",
+    page: Number.isInteger(page) && page > 0 ? page : 1,
+    pageSize: PAGE_SIZE_OPTIONS.includes(pageSize) ? pageSize : DEFAULT_PAGE_SIZE,
+  };
+}
+
+const CLEARED_FILTERS: TableParamsPatch = {
+  worker: undefined,
+  type: undefined,
+  status: undefined,
+  has_payout: undefined,
+  date: undefined,
+  date_from: undefined,
+  date_to: undefined,
+  page: undefined,
+};
 
 export function formatMoney(value: string | number) {
   return parseFloat(String(value)).toLocaleString("en-KE", { minimumFractionDigits: 2 });
@@ -240,28 +286,41 @@ export interface CommissionEntriesTableProps {
   onFiltersChange?: (filters: CommissionEntrySummaryParams) => void;
   /** Reports the unfiltered entry total (taken while no filters are applied). */
   onCountChange?: (count: number) => void;
+  /**
+   * Keep filters and pagination in the URL query string so the view can be linked to, e.g. from reports.
+   * Use at most one URL-synced table per page, as they would share the same keys.
+   */
+  syncUrl?: boolean;
   className?: string;
 }
 
-export function CommissionEntriesTable({
+export function CommissionEntriesTable(props: CommissionEntriesTableProps) {
+  // useSearchParams needs a Suspense boundary in the App Router.
+  return (
+    <React.Suspense
+      fallback={<div className={cn("h-64 rounded-xl border border-border bg-card animate-pulse", props.className)} />}
+    >
+      <CommissionEntriesTableInner {...props} />
+    </React.Suspense>
+  );
+}
+
+function CommissionEntriesTableInner({
   workerId,
   title = "Commissions",
   selectable = true,
   onFiltersChange,
   onCountChange,
+  syncUrl = false,
   className,
 }: CommissionEntriesTableProps) {
-  const [worker, setWorker] = React.useState("");
-  const [type, setType] = React.useState<CommissionEntryType | "">("");
-  const [status, setStatus] = React.useState<CommissionEntryStatus | "">("");
-  const [hasPayout, setHasPayout] = React.useState<PayoutFilter>("");
-  const [datePreset, setDatePreset] = React.useState<DatePreset>("");
-  const [customFrom, setCustomFrom] = React.useState("");
-  const [customTo, setCustomTo] = React.useState("");
+  const [rawParams, updateParams] = useTableParams(syncUrl);
+  const { worker, type, status, hasPayout, datePreset, customFrom, customTo, page, pageSize } = React.useMemo(
+    () => parseParams(rawParams),
+    [rawParams],
+  );
   const [fromOpen, setFromOpen] = React.useState(false);
   const [toOpen, setToOpen] = React.useState(false);
-  const [page, setPage] = React.useState(1);
-  const [pageSize, setPageSize] = React.useState(DEFAULT_PAGE_SIZE);
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
 
   const { workersAll, workersAllLoading, fetchWorkersAll } = useWorkersStore();
@@ -290,12 +349,9 @@ export function CommissionEntriesTable({
   React.useEffect(() => reportFilters(filters), [filters]);
 
   /** New filters show different rows, so start over on page 1 with nothing selected. */
-  function changeFilter<T>(setter: (value: T) => void) {
-    return (value: T) => {
-      setter(value);
-      setPage(1);
-      setSelectedIds(new Set());
-    };
+  function changeFilters(patch: TableParamsPatch) {
+    updateParams({ ...patch, page: undefined });
+    setSelectedIds(new Set());
   }
 
   const { data, isLoading, isFetching, error } = useCommissionEntries({ ...filters, page, page_size: pageSize });
@@ -314,15 +370,8 @@ export function CommissionEntriesTable({
   }
 
   function clearFilters() {
-    setPage(1);
+    updateParams(CLEARED_FILTERS);
     setSelectedIds(new Set());
-    setWorker("");
-    setType("");
-    setStatus("");
-    setHasPayout("");
-    setDatePreset("");
-    setCustomFrom("");
-    setCustomTo("");
   }
 
   const columns = React.useMemo(
@@ -344,7 +393,7 @@ export function CommissionEntriesTable({
             <SearchCombobox
               items={workerItems}
               value={worker}
-              onSelect={changeFilter(setWorker)}
+              onSelect={(v) => changeFilters({ worker: v })}
               placeholder="All workers"
               searchPlaceholder="Search workers..."
               loading={workersAllLoading}
@@ -353,7 +402,7 @@ export function CommissionEntriesTable({
             />
           )}
 
-          <Select value={type} onValueChange={changeFilter((v: string) => setType(v as CommissionEntryType | ""))}>
+          <Select value={type} onValueChange={(v) => changeFilters({ type: v })}>
             <SelectTrigger className="h-9 w-full sm:w-32 text-xs">
               <SelectValue placeholder="All types" />
             </SelectTrigger>
@@ -367,7 +416,7 @@ export function CommissionEntriesTable({
             </SelectContent>
           </Select>
 
-          <Select value={status} onValueChange={changeFilter((v: string) => setStatus(v as CommissionEntryStatus | ""))}>
+          <Select value={status} onValueChange={(v) => changeFilters({ status: v })}>
             <SelectTrigger className="h-9 w-full sm:w-32 text-xs">
               <SelectValue placeholder="All statuses" />
             </SelectTrigger>
@@ -381,7 +430,7 @@ export function CommissionEntriesTable({
             </SelectContent>
           </Select>
 
-          <Select value={hasPayout} onValueChange={changeFilter((v: string) => setHasPayout(v as PayoutFilter))}>
+          <Select value={hasPayout} onValueChange={(v) => changeFilters({ has_payout: v })}>
             <SelectTrigger className="h-9 w-full sm:w-36 text-xs">
               <SelectValue placeholder="All payouts" />
             </SelectTrigger>
@@ -394,13 +443,13 @@ export function CommissionEntriesTable({
 
           <Select
             value={datePreset}
-            onValueChange={changeFilter((v: string) => {
-              setDatePreset(v as DatePreset);
-              if (v !== "custom") {
-                setCustomFrom("");
-                setCustomTo("");
-              }
-            })}
+            onValueChange={(v) =>
+              changeFilters(
+                v === "custom"
+                  ? { date: v }
+                  : { date: v, date_from: undefined, date_to: undefined },
+              )
+            }
           >
             <SelectTrigger className="h-9 w-full sm:w-32 text-xs">
               <SelectValue placeholder="All dates" />
@@ -431,7 +480,7 @@ export function CommissionEntriesTable({
                     selected={customFrom ? fromDateParam(customFrom) : undefined}
                     onSelect={(d) => {
                       if (!d) return;
-                      changeFilter(setCustomFrom)(toDateParam(d));
+                      changeFilters({ date: "custom", date_from: toDateParam(d) });
                       setFromOpen(false);
                     }}
                     disabled={(d) => (customTo ? d > fromDateParam(customTo) : false)}
@@ -455,7 +504,7 @@ export function CommissionEntriesTable({
                     selected={customTo ? fromDateParam(customTo) : undefined}
                     onSelect={(d) => {
                       if (!d) return;
-                      changeFilter(setCustomTo)(toDateParam(d));
+                      changeFilters({ date: "custom", date_to: toDateParam(d) });
                       setToOpen(false);
                     }}
                     disabled={(d) => (customFrom ? d < fromDateParam(customFrom) : false)}
@@ -532,12 +581,11 @@ export function CommissionEntriesTable({
             total: totalCount,
             onChange: (nextPage, nextSize) => {
               setSelectedIds(new Set());
-              if (nextSize !== pageSize) {
-                setPageSize(nextSize);
-                setPage(1);
-              } else {
-                setPage(nextPage);
-              }
+              const sizeChanged = nextSize !== pageSize;
+              updateParams({
+                page: sizeChanged || nextPage === 1 ? undefined : String(nextPage),
+                page_size: nextSize === DEFAULT_PAGE_SIZE ? undefined : String(nextSize),
+              });
             },
           }}
         />
