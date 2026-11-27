@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -46,19 +47,43 @@ function toLocalDatetimeValue(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-interface PayJobModalProps {
-  job: Job;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSuccess?: () => void;
+export interface PaymentFormValues {
+  type: PaymentType;
+  method: PaymentMethod;
+  amount: string;
+  transaction_code?: string;
+  payer_phone?: string;
+  paid_at: string;
+  notes?: string;
 }
 
-export function PayJobModal({ job, open, onOpenChange, onSuccess }: PayJobModalProps) {
-  const { createPayment, createPaymentLoading } = useBillingStore();
+interface PaymentFormDialogProps {
+  title: string;
+  /** Outstanding balance; pre-fills the amount. */
+  balance: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  submitting: boolean;
+  /** Fix the amount to the full balance and the type to "payment". */
+  lockAmount?: boolean;
+  description?: React.ReactNode;
+  submitLabel?: string;
+  onSubmit: (values: PaymentFormValues) => void | Promise<void>;
+}
 
-  const remaining = (
-    parseFloat(job.total_amount) - parseFloat(job.amount_paid)
-  ).toFixed(2);
+/** Payment form shared by job and invoice payments. */
+export function PaymentFormDialog({
+  title,
+  balance,
+  open,
+  onOpenChange,
+  submitting,
+  lockAmount = false,
+  description,
+  submitLabel = "Record Payment",
+  onSubmit,
+}: PaymentFormDialogProps) {
+  const remaining = parseFloat(balance).toFixed(2);
 
   const [amount, setAmount] = React.useState(remaining);
   const [method, setMethod] = React.useState<PaymentMethod>("cash");
@@ -70,8 +95,7 @@ export function PayJobModal({ job, open, onOpenChange, onSuccess }: PayJobModalP
 
   React.useEffect(() => {
     if (open) {
-      const rem = (parseFloat(job.total_amount) - parseFloat(job.amount_paid)).toFixed(2);
-      setAmount(rem);
+      setAmount(remaining);
       setMethod("cash");
       setType("payment");
       setTransactionCode("");
@@ -79,11 +103,11 @@ export function PayJobModal({ job, open, onOpenChange, onSuccess }: PayJobModalP
       setNotes("");
       setPaidAt(toLocalDatetimeValue(new Date()));
     }
-  }, [open, job.total_amount, job.amount_paid]);
+  }, [open, remaining]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const result = await createPayment({
+    await onSubmit({
       type,
       method,
       amount,
@@ -91,13 +115,7 @@ export function PayJobModal({ job, open, onOpenChange, onSuccess }: PayJobModalP
       payer_phone: payerPhone || undefined,
       paid_at: new Date(paidAt).toISOString(),
       notes: notes || undefined,
-      job: job.id,
-      branch: job.branch,
     });
-    if (result) {
-      onOpenChange(false);
-      onSuccess?.();
-    }
   };
 
   const showTransactionCode = NEEDS_TRANSACTION_CODE.includes(method);
@@ -106,7 +124,8 @@ export function PayJobModal({ job, open, onOpenChange, onSuccess }: PayJobModalP
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Record Payment — {job.job_number}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -120,6 +139,7 @@ export function PayJobModal({ job, open, onOpenChange, onSuccess }: PayJobModalP
                 min="0.01"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
+                readOnly={lockAmount}
                 required
               />
               <p className="text-xs text-muted-foreground">
@@ -129,7 +149,7 @@ export function PayJobModal({ job, open, onOpenChange, onSuccess }: PayJobModalP
 
             <div className="flex flex-col gap-1.5">
               <Label>Type</Label>
-              <Select value={type} onValueChange={(v) => setType(v as PaymentType)}>
+              <Select value={type} onValueChange={(v) => setType(v as PaymentType)} disabled={lockAmount}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -207,17 +227,43 @@ export function PayJobModal({ job, open, onOpenChange, onSuccess }: PayJobModalP
 
           <DialogFooter showCloseButton>
             <WriteGuard>
-              <Button type="submit" disabled={createPaymentLoading}>
-                {createPaymentLoading ? (
-                  <Loader2Icon className="size-4 animate-spin" />
-                ) : (
-                  "Record Payment"
-                )}
+              <Button type="submit" disabled={submitting}>
+                {submitting ? <Loader2Icon className="size-4 animate-spin" /> : submitLabel}
               </Button>
             </WriteGuard>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+interface PayJobModalProps {
+  job: Job;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSuccess?: () => void;
+}
+
+export function PayJobModal({ job, open, onOpenChange, onSuccess }: PayJobModalProps) {
+  const { createPayment, createPaymentLoading } = useBillingStore();
+
+  const handleSubmit = async (values: PaymentFormValues) => {
+    const result = await createPayment({ ...values, job: job.id, branch: job.branch });
+    if (result) {
+      onOpenChange(false);
+      onSuccess?.();
+    }
+  };
+
+  return (
+    <PaymentFormDialog
+      title={`Record Payment — ${job.job_number}`}
+      balance={(parseFloat(job.total_amount) - parseFloat(job.amount_paid)).toFixed(2)}
+      open={open}
+      onOpenChange={onOpenChange}
+      submitting={createPaymentLoading}
+      onSubmit={handleSubmit}
+    />
   );
 }

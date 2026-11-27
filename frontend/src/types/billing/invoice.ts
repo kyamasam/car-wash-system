@@ -1,3 +1,4 @@
+import type { PaymentMethod } from "@/types/billing/payment";
 import type { PaymentStatus } from "@/types/jobs/job";
 
 export interface InvoiceCustomer {
@@ -60,5 +61,14 @@ export interface CreateInvoicePayload {
   customer: string;
   job_ids: string[];
   due_date?: string | null;
+  notes?: string;
+}
+
+export interface PayInvoicePayload {
+  method: PaymentMethod;
+  paid_at: string;
+  /** Stored on each job's payment as "<invoice>-<job>-<code>". */
+  transaction_code?: string;
+  payer_phone?: string;
   notes?: string;
 }

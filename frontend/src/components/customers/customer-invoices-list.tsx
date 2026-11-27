@@ -1,11 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { DownloadIcon, FileTextIcon, Trash2Icon } from "lucide-react";
+import { CheckCircleIcon, DownloadIcon, EyeIcon, FileTextIcon, Trash2Icon } from "lucide-react";
 
 import { useCustomerInvoices, useVoidInvoice } from "@/hooks/billing/use-invoices";
 import { useJobCardOptions } from "@/hooks/jobs/use-job-card-options";
 import { printInvoice } from "@/lib/print/invoice";
+import { InvoicePreviewDialog } from "@/components/customers/invoice-preview-dialog";
+import { PayInvoiceModal } from "@/components/customers/pay-invoice-modal";
+import { WriteGuard } from "@/components/subscriptions/write-guard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BaseTable } from "@/components/ui/base-table";
@@ -33,6 +36,8 @@ export function CustomerInvoicesList({ customerId, onCountChange }: CustomerInvo
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(DEFAULT_PAGE_SIZE);
   const [toVoid, setToVoid] = React.useState<Invoice | null>(null);
+  const [toPreview, setToPreview] = React.useState<Invoice | null>(null);
+  const [toPay, setToPay] = React.useState<Invoice | null>(null);
   const { data, isLoading, isFetching, error } = useCustomerInvoices(customerId, page, pageSize);
   const { mutate: voidInvoice, isPending: isVoiding } = useVoidInvoice();
   const getPrintOptions = useJobCardOptions();
@@ -64,7 +69,13 @@ export function CustomerInvoicesList({ customerId, onCountChange }: CustomerInvo
       key: "invoice",
       render: (_, invoice) => (
         <span className="whitespace-nowrap">
-          <span className="font-mono font-medium">{invoice.invoice_number}</span>
+          <button
+            type="button"
+            className="font-mono font-medium hover:underline underline-offset-4"
+            onClick={() => setToPreview(invoice)}
+          >
+            {invoice.invoice_number}
+          </button>
           <span className="ml-2 text-xs text-muted-foreground">
             {invoice.jobs.length} sale{invoice.jobs.length === 1 ? "" : "s"}
           </span>
@@ -110,6 +121,18 @@ export function CustomerInvoicesList({ customerId, onCountChange }: CustomerInvo
       align: "right",
       render: (_, invoice) => (
         <div className="flex justify-end gap-1">
+          {Number(invoice.balance_due) > 0 && (
+            <WriteGuard>
+              <Button variant="outline" size="sm" onClick={() => setToPay(invoice)}>
+                <CheckCircleIcon />
+                <span className="hidden sm:inline">Mark paid</span>
+              </Button>
+            </WriteGuard>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => setToPreview(invoice)}>
+            <EyeIcon />
+            <span className="hidden sm:inline">View</span>
+          </Button>
           <Button variant="outline" size="sm" onClick={() => printInvoice(invoice, getPrintOptions(invoice))}>
             <DownloadIcon />
             <span className="hidden sm:inline">Download</span>
@@ -164,6 +187,18 @@ export function CustomerInvoicesList({ customerId, onCountChange }: CustomerInvo
           }}
         />
       )}
+
+      <InvoicePreviewDialog
+        invoice={toPreview}
+        options={toPreview ? getPrintOptions(toPreview) : {}}
+        onOpenChange={(open) => !open && setToPreview(null)}
+        onMarkPaid={(invoice) => {
+          setToPreview(null);
+          setToPay(invoice);
+        }}
+      />
+
+      <PayInvoiceModal invoice={toPay} onOpenChange={(open) => !open && setToPay(null)} />
 
       <AlertDialog open={!!toVoid} onOpenChange={(open) => !open && setToVoid(null)}>
         <AlertDialogContent>

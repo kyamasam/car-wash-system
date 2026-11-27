@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from billing.constants import PaymentMethod
 from billing.models import Invoice
 from customers.models import Customer
 from jobs.constants import JobStatus
@@ -100,3 +101,12 @@ class InvoiceCreateSerializer(serializers.Serializer):
 
         attrs["jobs"] = jobs
         return attrs
+
+
+class InvoicePaySerializer(serializers.Serializer):
+    method = serializers.ChoiceField(choices=PaymentMethod.choices)
+    paid_at = serializers.DateTimeField()
+    # Stored per job as "<invoice>-<job>-<code>", so leave room for the prefix within the 100-char column.
+    transaction_code = serializers.CharField(required=False, allow_null=True, allow_blank=True, max_length=60)
+    payer_phone = serializers.CharField(required=False, allow_null=True, allow_blank=True, max_length=20)
+    notes = serializers.CharField(required=False, allow_null=True, allow_blank=True)

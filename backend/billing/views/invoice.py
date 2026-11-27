@@ -2,11 +2,12 @@ from django.db.models import Q
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema_view, extend_schema
 from rest_framework import status
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
-from billing.serializers import InvoiceCreateSerializer, InvoiceSerializer
-from billing.services.invoice import active_invoices, create_invoice, void_invoice
+from billing.serializers import InvoiceCreateSerializer, InvoicePaySerializer, InvoiceSerializer
+from billing.services.invoice import active_invoices, create_invoice, pay_invoice, void_invoice
 from commons.mixins import BusinessScopedMixin
 from customers.models import Customer
 from jobs.models import Job
@@ -59,6 +60,21 @@ class InvoiceViewSet(BusinessScopedMixin, ModelViewSet):
         invoice = self.get_queryset().get(pk=invoice.pk)
         return Response(InvoiceSerializer(invoice, context=self.get_serializer_context()).data,
                         status=status.HTTP_201_CREATED)
+
+    @extend_schema(tags=["billing"], request=InvoicePaySerializer, responses=InvoiceSerializer)
+    @action(detail=True, methods=["post"])
+    def pay(self, request, pk=None):
+        invoice = self.get_object()
+        serializer = InvoicePaySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        pay_invoice(
+            invoice=invoice, user=request.user, method=data["method"], paid_at=data["paid_at"],
+            transaction_code=data.get("transaction_code") or None, payer_phone=data.get("payer_phone") or None,
+            notes=data.get("notes") or None,
+        )
+        invoice = self.get_queryset().get(pk=invoice.pk)
+        return Response(InvoiceSerializer(invoice, context=self.get_serializer_context()).data)
 
     def perform_destroy(self, instance):
         void_invoice(instance)

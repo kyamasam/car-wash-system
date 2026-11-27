@@ -1,11 +1,13 @@
 from decimal import Decimal
+from unittest import mock
 
 from rest_framework.test import APITestCase
 
-from billing.models import Invoice
+from billing.models import Invoice, Payment
+from billing.services import payment as payment_service
 from commons.models import Branch, Business
 from customers.models import Customer
-from jobs.constants import JobStatus
+from jobs.constants import JobStatus, PaymentStatus
 from jobs.models import Job
 from users.models import User
 
@@ -86,3 +88,64 @@ class InvoiceTests(APITestCase):
         jobs = {j["id"]: j for j in self.client.get(JOBS_URL, {"customer": self.customer.id}).json()["results"]}
         self.assertEqual(jobs[str(self.credit_a.id)]["invoice_number"], invoice["invoice_number"])
         self.assertIsNone(jobs[str(self.credit_b.id)]["invoice_number"])
+
+    def _pay(self, invoice_id, **extra):
+        return self.client.post(
+            f"{INVOICES_URL}{invoice_id}/pay/",
+            {"method": "mpesa", "paid_at": "2026-11-27T10:00:00Z", **extra}, format="json",
+        )
+
+    def test_pay_records_balance_of_each_job_with_prefixed_code(self):
+        # credit_a's 200 must exist as a Payment, since record_payment recomputes amount_paid from payments.
+        payment_service.record_payment(Payment(
+            job=self.credit_a, branch=self.branch, method="cash", amount=Decimal("200"),
+            paid_at="2026-11-26T10:00:00Z",
+        ))
+        invoice = self._create([self.credit_a, self.credit_b]).json()
+        response = self._pay(invoice["id"], transaction_code="QJK2X3")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(Decimal(response.json()["balance_due"]), Decimal("0"))
+
+        for job, amount in [(self.credit_a, Decimal("800")), (self.credit_b, Decimal("500"))]:
+            job.refresh_from_db()
+            self.assertEqual(job.payment_status, PaymentStatus.PAID)
+            payment = Payment.objects.get(job=job, method="mpesa")
+            self.assertEqual(payment.amount, amount)
+            self.assertEqual(payment.transaction_code, f"{invoice['invoice_number']}-{job.job_number}-QJK2X3")
+            self.assertEqual(payment.received_by, self.user)
+
+        response = self._pay(invoice["id"])
+        self.assertEqual(response.status_code, 400)
+
+    def test_pay_rolls_back_when_any_job_fails(self):
+        invoice = self._create([self.credit_a, self.credit_b]).json()
+        real_record = payment_service.record_payment
+        calls = []
+
+        def fail_on_second(payment):
+            calls.append(payment)
+            if len(calls) == 2:
+                raise RuntimeError("boom")
+            return real_record(payment)
+
+        with mock.patch("billing.services.invoice.record_payment", side_effect=fail_on_second):
+            with self.assertRaises(RuntimeError):
+                self._pay(invoice["id"])
+
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(Payment.objects.exists())
+        self.credit_a.refresh_from_db()
+        self.assertEqual(self.credit_a.amount_paid, Decimal("200"))
+
+    def test_pay_rejects_reused_transaction_code(self):
+        invoice = self._create([self.credit_b]).json()
+        other = self._job()
+        Payment.objects.create(
+            job=other, branch=self.branch, method="mpesa", amount=Decimal("100"), paid_at="2026-11-27T09:00:00Z",
+            transaction_code=f"{invoice['invoice_number']}-{self.credit_b.job_number}-DUP1",
+        )
+
+        response = self._pay(invoice["id"], transaction_code="DUP1")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["errors"][0]["attr"], "transaction_code")
+        self.assertEqual(Payment.objects.count(), 1)

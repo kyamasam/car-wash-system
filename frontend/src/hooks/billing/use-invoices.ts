@@ -1,5 +1,5 @@
 import { useApiMutation, useApiQuery } from "@/hooks/use-api";
-import type { CreateInvoicePayload, Invoice, InvoiceListResponse } from "@/types/billing/invoice";
+import type { CreateInvoicePayload, Invoice, InvoiceListResponse, PayInvoicePayload } from "@/types/billing/invoice";
 
 export function useCustomerInvoices(customerId: string, page = 1, pageSize = 10) {
   return useApiQuery<InvoiceListResponse>(
@@ -24,6 +24,15 @@ export function useVoidInvoice() {
   return useApiMutation<void, { id: string }>({
     method: "DELETE",
     url: ({ id }) => `/billing/invoices/${id}/`,
+    invalidateQueries: ["customer-invoices", "customer-sales"],
+  });
+}
+
+/** Pays the remaining balance of every job on the invoice in one transaction. */
+export function usePayInvoice() {
+  return useApiMutation<Invoice, PayInvoicePayload & { id: string }>({
+    method: "POST",
+    url: ({ id }) => `/billing/invoices/${id}/pay/`,
     invalidateQueries: ["customer-invoices", "customer-sales"],
   });
 }
