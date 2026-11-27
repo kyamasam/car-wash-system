@@ -39,7 +39,6 @@ export default function WorkerDetailPage() {
   const [form, setForm] = React.useState({
     name: "",
     phone: "",
-    national_id: "",
     is_commission_eligible: true,
     joined_at: "",
   });
@@ -57,7 +56,6 @@ export default function WorkerDetailPage() {
       setForm({
         name: currentWorker.name,
         phone: currentWorker.phone ?? "",
-        national_id: currentWorker.national_id ?? "",
         is_commission_eligible: currentWorker.is_commission_eligible,
         joined_at: currentWorker.joined_at ?? "",
       });
@@ -77,7 +75,6 @@ export default function WorkerDetailPage() {
       const payload: UpdateWorkerPayload = {
         name: form.name,
         phone: form.phone || null,
-        national_id: form.national_id || null,
         is_commission_eligible: form.is_commission_eligible,
         joined_at: form.joined_at || null,
       };
@@ -176,16 +173,6 @@ export default function WorkerDetailPage() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="national-id">National ID</Label>
-              <Input
-                id="national-id"
-                placeholder="National ID number"
-                value={form.national_id}
-                onChange={(e) => handleChange("national_id", e.target.value)}
-              />
-            </div>
-
             <div className="space-y-1.5">
               <Label htmlFor="joined-at">Joined Date</Label>
               <Input

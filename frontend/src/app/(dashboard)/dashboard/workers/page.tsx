@@ -111,7 +111,6 @@ export default function WorkersPage() {
               <tr>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Phone</th>
-                <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden sm:table-cell">National ID</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden md:table-cell">Commission</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground hidden lg:table-cell">Joined</th>
                 <th className="px-4 py-3" />
@@ -130,9 +129,6 @@ export default function WorkersPage() {
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {worker.phone ?? <span className="text-muted-foreground/50">—</span>}
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">
-                    {worker.national_id ?? <span className="text-muted-foreground/50">—</span>}
                   </td>
                   <td className="px-4 py-3 hidden md:table-cell">
                     <Badge variant={worker.is_commission_eligible ? "secondary" : "outline"} className="text-xs">

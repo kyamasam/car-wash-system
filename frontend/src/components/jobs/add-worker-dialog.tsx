@@ -19,7 +19,6 @@ interface WorkerPayload {
   branch: string;
   name: string;
   phone: string;
-  national_id: string;
 }
 
 interface AddWorkerDialogProps {
@@ -35,7 +34,7 @@ export function AddWorkerDialog({
   onCreated,
   branchId,
 }: AddWorkerDialogProps) {
-  const [form, setForm] = React.useState({ name: "", phone: "", national_id: "" });
+  const [form, setForm] = React.useState({ name: "", phone: "" });
 
   const { mutate, isPending } = useApiMutation<Worker, WorkerPayload>({
     method: "POST",
@@ -43,7 +42,7 @@ export function AddWorkerDialog({
     onSuccess: (data) => {
       onCreated(data);
       onOpenChange(false);
-      setForm({ name: "", phone: "", national_id: "" });
+      setForm({ name: "", phone: "" });
     },
   });
 
@@ -76,15 +75,6 @@ export function AddWorkerDialog({
               placeholder="e.g. 0712345678"
               value={form.phone}
               onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="w-nid">National ID</Label>
-            <Input
-              id="w-nid"
-              placeholder="National ID number"
-              value={form.national_id}
-              onChange={(e) => setForm((f) => ({ ...f, national_id: e.target.value }))}
             />
           </div>
           <DialogFooter>

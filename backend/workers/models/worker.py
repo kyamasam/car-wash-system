@@ -8,7 +8,6 @@ class Worker(UtilColumnsModel):
     branch = models.ForeignKey("commons.Branch", on_delete=models.PROTECT, related_name="workers")
     name = models.CharField(max_length=255)
     phone = models.CharField(max_length=20, blank=True, null=True)
-    national_id = models.CharField(max_length=30, blank=True, null=True)
     is_commission_eligible = models.BooleanField(default=True)
     joined_at = models.DateField(blank=True, null=True)
 
