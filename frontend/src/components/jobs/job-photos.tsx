@@ -243,41 +243,104 @@ export function JobPhotoGallery({
         <p className="text-sm text-muted-foreground/50">No photos</p>
       )}
 
-      <Dialog open={!!viewing} onOpenChange={(open) => !open && setViewing(null)}>
-        <DialogContent className="sm:max-w-3xl p-2">
-          <DialogTitle className="sr-only">Job photo</DialogTitle>
-          {viewing && (
-            <div className="flex flex-col gap-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={viewing.image}
-                alt={viewing.caption ?? "Job photo"}
-                className="max-h-[75vh] w-full rounded-md object-contain bg-black"
-              />
-              <div className={cn("flex items-center gap-2 px-2 pb-1", viewing.caption ? "justify-between" : "justify-end")}>
-                {viewing.caption && <p className="text-sm text-muted-foreground">{viewing.caption}</p>}
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">
-                    {new Date(viewing.created_at).toLocaleString()}
-                  </span>
-                  {!readOnly && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="border-destructive text-destructive hover:bg-destructive/10"
-                      disabled={removing.has(viewing.id)}
-                      onClick={() => handleRemove(viewing)}
-                    >
-                      <Trash2Icon className="size-4" />
-                      Delete
-                    </Button>
-                  )}
-                </div>
+      <PhotoViewerDialog
+        photo={viewing}
+        onClose={() => setViewing(null)}
+        footer={
+          viewing && !readOnly ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-destructive text-destructive hover:bg-destructive/10"
+              disabled={removing.has(viewing.id)}
+              onClick={() => handleRemove(viewing)}
+            >
+              <Trash2Icon className="size-4" />
+              Delete
+            </Button>
+          ) : null
+        }
+      />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Full-size viewer
+// ---------------------------------------------------------------------------
+
+function PhotoViewerDialog({
+  photo,
+  onClose,
+  footer,
+}: {
+  photo: JobPhoto | null;
+  onClose: () => void;
+  /** Extra actions shown beside the timestamp, e.g. a Delete button. */
+  footer?: React.ReactNode;
+}) {
+  return (
+    <Dialog open={!!photo} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-3xl p-2">
+        <DialogTitle className="sr-only">Job photo</DialogTitle>
+        {photo && (
+          <div className="flex flex-col gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={photo.image}
+              alt={photo.caption ?? "Job photo"}
+              className="max-h-[75vh] w-full rounded-md object-contain bg-black"
+            />
+            <div className={cn("flex items-center gap-2 px-2 pb-1", photo.caption ? "justify-between" : "justify-end")}>
+              {photo.caption && <p className="text-sm text-muted-foreground">{photo.caption}</p>}
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">
+                  {new Date(photo.created_at).toLocaleString()}
+                </span>
+                {footer}
               </div>
             </div>
-          )}
-        </DialogContent>
-      </Dialog>
-    </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Compact read-only strip (job cards)
+// ---------------------------------------------------------------------------
+
+/** A row of thumbnails for telling jobs apart at a glance; tap one to enlarge. */
+export function JobPhotoStrip({ photos, max = 4 }: { photos: JobPhoto[]; max?: number }) {
+  const [viewing, setViewing] = React.useState<JobPhoto | null>(null);
+  if (photos.length === 0) return null;
+
+  const shown = photos.slice(0, max);
+  const hidden = photos.length - shown.length;
+
+  return (
+    <>
+      <div className="grid grid-cols-4 gap-1.5">
+        {shown.map((photo, i) => {
+          const isLast = i === shown.length - 1;
+          return (
+            <div key={photo.id} className="relative">
+              <PhotoThumb
+                src={photo.image}
+                alt={photo.caption ?? "Job photo"}
+                onOpen={() => setViewing(photo)}
+              />
+              {isLast && hidden > 0 && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-black/55 text-sm font-semibold text-white">
+                  +{hidden}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <PhotoViewerDialog photo={viewing} onClose={() => setViewing(null)} />
+    </>
   );
 }

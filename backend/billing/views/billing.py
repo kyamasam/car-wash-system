@@ -3,7 +3,10 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from decimal import Decimal
+
 from django.db import transaction
+from django.db.models import Sum, Count
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_view, extend_schema
 from django_filters.rest_framework import DjangoFilterBackend
@@ -44,6 +47,31 @@ class CommissionEntryViewSet(BranchScopedMixin, ModelViewSet):
     serializer_class = CommissionEntrySerializer
     filter_backends = [DjangoFilterBackend]
     filterset_class = CommissionEntryFilter
+
+    @extend_schema(tags=["billing"])
+    @action(detail=False, methods=["get"], url_path="summary", pagination_class=None)
+    def summary(self, request):
+        qs = self.filter_queryset(self.get_queryset())
+        rows = (
+            qs.values("worker__id", "worker__name", "worker__phone")
+            .annotate(total=Sum("amount"), count=Count("id"))
+            .order_by("-total")
+        )
+        agg = qs.aggregate(total=Sum("amount"), count=Count("id"))
+        return Response({
+            "total_amount": str(agg["total"] or Decimal("0.00")),
+            "count": agg["count"],
+            "workers": [
+                {
+                    "worker_id": r["worker__id"],
+                    "name": r["worker__name"],
+                    "phone": r["worker__phone"],
+                    "total": str(r["total"]),
+                    "count": r["count"],
+                }
+                for r in rows
+            ],
+        })
 
     @extend_schema(tags=["billing"], request=BulkMarkPaidSerializer)
     @action(detail=False, methods=["post"], url_path="bulk_mark_paid")

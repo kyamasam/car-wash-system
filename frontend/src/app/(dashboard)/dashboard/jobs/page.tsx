@@ -458,7 +458,7 @@ export default function JobsPage() {
           )}
         </div>
       ) : viewMode === "cards" ? (
-        <JobCardGrid jobs={jobs} />
+        <JobCardGrid jobs={jobs} showPhotos={category === "carpet"} />
       ) : (
         <div className="rounded-xl border border-border overflow-hidden">
           <table className="w-full text-sm">

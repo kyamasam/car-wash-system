@@ -8,6 +8,7 @@ import { useJobsStore } from "@/stores/jobs-store";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PayJobModal } from "@/components/jobs/pay-job-modal";
+import { JobPhotoStrip } from "@/components/jobs/job-photos";
 import type { Job, JobStatus, PaymentStatus } from "@/types/jobs/job";
 
 export const STATUS_LABEL: Record<JobStatus, string> = {
@@ -79,7 +80,7 @@ const TRANSITIONS: Partial<Record<JobStatus, StatusTransition[]>> = {
   ],
 };
 
-function JobCard({ job }: { job: Job }) {
+function JobCard({ job, showPhotos }: { job: Job; showPhotos?: boolean }) {
   const { updateJobStatus, statusUpdating, refreshJobsList } = useJobsStore();
   const isUpdating = !!statusUpdating[job.id];
   const isDeleted = !!job.deleted_at;
@@ -105,6 +106,9 @@ function JobCard({ job }: { job: Job }) {
           {COLLECTION_LABEL[job.collection_method] ?? job.collection_method}
         </Badge>
       </div>
+
+      {/* Photos — how staff tell carpets apart */}
+      {showPhotos && <JobPhotoStrip photos={job.photos} />}
 
       {/* Customer */}
       {job.customer ? (
@@ -132,6 +136,7 @@ function JobCard({ job }: { job: Job }) {
           {job.items.map((item) => (
             <Badge key={item.id} variant="secondary" className="text-xs font-normal">
               {item.service.name}
+              {item.tag_number && <span className="text-muted-foreground"> · #{item.tag_number}</span>}
             </Badge>
           ))}
         </div>
@@ -200,11 +205,11 @@ function JobCard({ job }: { job: Job }) {
   );
 }
 
-export function JobCardGrid({ jobs }: { jobs: Job[] }) {
+export function JobCardGrid({ jobs, showPhotos = false }: { jobs: Job[]; showPhotos?: boolean }) {
   return (
     <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {jobs.map((job) => (
-        <JobCard key={job.id} job={job} />
+        <JobCard key={job.id} job={job} showPhotos={showPhotos} />
       ))}
     </div>
   );
