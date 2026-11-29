@@ -234,6 +234,13 @@ export function renderReceiptHtml(job: JobCardData, opts: JobCardOptions = {}): 
  * tab or popup is opened. The iframe is removed once printing finishes.
  */
 export function printHtml(html: string): void {
+  // Chrome/WebView on Android (e.g. Sunmi POS) ignores iframe printing and
+  // prints the whole app page instead, so print in-page there.
+  if (/Android/i.test(navigator.userAgent)) {
+    printInPage(html);
+    return;
+  }
+
   const iframe = document.createElement("iframe");
   iframe.setAttribute("aria-hidden", "true");
   iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;";
@@ -257,6 +264,55 @@ export function printHtml(html: string): void {
 
   iframe.srcdoc = html;
   document.body.appendChild(iframe);
+}
+
+/**
+ * Prints the document from the main window: its body is placed in a
+ * #print-root container that is hidden on screen, and print CSS hides
+ * everything else on the page. The container is reused (not removed after
+ * printing) because Android may render the print job after print() returns.
+ */
+function printInPage(html: string): void {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const css = Array.from(doc.querySelectorAll("style"))
+    .map((s) => s.textContent ?? "")
+    .join("\n");
+
+  let style = document.getElementById("print-root-style") as HTMLStyleElement | null;
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "print-root-style";
+    document.head.appendChild(style);
+  }
+  // overflow/height: undo scroll locks (e.g. open dialogs) that would clip the printout.
+  // img: Tailwind preflight makes images block-level, which breaks the centred logo.
+  style.textContent = `
+#print-root { display: none; }
+@media print {
+  html, body { overflow: visible !important; height: auto !important; }
+  body > *:not(#print-root) { display: none !important; }
+  #print-root { display: block !important; }
+  #print-root img { display: inline-block; }
+  ${css}
+}`;
+
+  let root = document.getElementById("print-root");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "print-root";
+    document.body.appendChild(root);
+  }
+  root.innerHTML = doc.body.innerHTML;
+
+  // Wait for the logo (if any) so it isn't missing from the printout, but
+  // don't let a slow or stuck image block printing.
+  const pending = Array.from(root.querySelectorAll("img"))
+    .filter((img) => !img.complete)
+    .map((img) => new Promise<void>((resolve) => {
+      img.onload = img.onerror = () => resolve();
+      setTimeout(resolve, 3000);
+    }));
+  Promise.all(pending).then(() => window.print());
 }
 
 export function printJobCard(job: JobCardData, opts?: JobCardOptions): void {

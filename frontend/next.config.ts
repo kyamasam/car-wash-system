@@ -10,6 +10,8 @@ const devPatterns =
 
 const nextConfig: NextConfig = {
   output: "standalone",
+    allowedDevOrigins: [ '10.96.142.47'],
+
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "techcommunity.microsoft.com", port: "", pathname: "/**" },
@@ -19,5 +21,6 @@ const nextConfig: NextConfig = {
   },
   
 };
+
 
 export default nextConfig;
